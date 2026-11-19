@@ -1,0 +1,26 @@
+name = "verification"
+# The generated Lean is gitignored but the fills and proofs import it: extract before building.
+defaultTargets = ["Verification"]
+
+[[require]]
+name = "aeneas"
+path = "vendor/aeneas/backends/lean"
+
+# The library, libs/<Lib>/: scripts/bootstrap.py names it after the source crate. `.*` builds
+# the root module and every submodule (`.+` would skip the root), the per-target models
+# included, which the root cannot import: two targets may declare the same external names.
+[[lean_lib]]
+name = "Verification"
+srcDir = "libs"
+globs = ["Verification.*"]
+leanOptions = { autoImplicit = false }
+# Plain (non-module) files importing Mathlib, a module-system package: Aeneas emits plain
+# files (`-use-lean-modules false`), and the fills and proofs import them.
+allowNonModules = true
+
+# The differential tests' shared Lean helpers. Not a default target: `lake lean` builds it
+# for each test's Lean half (`scripts/ci_checks.py difftest`).
+[[lean_lib]]
+name = "DiffTest"
+srcDir = "tests/difftest"
+leanOptions = { autoImplicit = false }

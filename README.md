@@ -1,0 +1,130 @@
+# Rust -> Lean verification template
+
+A reproducible pipeline that translates Rust to Lean 4 for proofs about the source itself:
+Charon lowers Rust to LLBC (borrows made explicit), Aeneas turns LLBC into pure Lean functions.
+Every input is pinned, so re-running it on a new commit re-derives the model instead of
+inviting drift. Whatever falls outside Aeneas's supported subset is not silently lost: it
+surfaces as a named hole in a committed inventory, `docs/gap-report.md`.
+
+## Start a project
+
+```sh
+git clone -b pipeline-template <this repo> my-verification && cd my-verification
+scripts/bootstrap.py https://github.com/OWNER/REPO   # or OWNER/REPO; --help for the options
+scripts/setup.sh lean                                # Mathlib cache, lake build
+```
+
+`bootstrap.py` runs once (prerequisites below). It:
+
+1. Pins the repo at `--ref` (default `HEAD`) in `repos.lock`. A source without a committed
+   `Cargo.lock` gets one as a pre-patch, since Charon builds with `cargo --locked`.
+2. Builds Charon and Aeneas if missing (`setup.sh toolchain`, ~25m once).
+3. Picks one target, unless `--target crate::path::function` names it. Candidates are free,
+   non-generic, `unsafe`-free `pub fn`s from `src/`, simplest signature and shortest body
+   first. It extracts each in turn until one is clean with no `unsafe` in any crate function
+   Charon translated, preferring one with no axioms (no external dependency).
+4. Names the Lean library after the crate (`ed25519-compact` -> `Ed25519Compact`, or `--lib`),
+   writes `targets.toml` and `libs/<Lib>.lean`, then runs `extract.py`.
+
+Then commit. More targets go in `targets.toml` by hand.
+
+## Pipeline
+
+```
+   repos.lock + patches/pre/       the pinned source, with Rust rewrites
+              |
+   targets.toml                    named items in; std and dependencies opaque
+              |  charon
+             LLBC
+              |  aeneas
+              v
+   Types.lean, Funs.lean          {Types,Funs}External_Template.lean
+   the extracted model            the named holes: what the model calls but cannot see
+              |                                  |
+              |                   {Types,Funs}External.lean, hand-written:
+              |                   axiomatized, or a Lean definition
+              +-------------------+--------------+
+                                  |
+                       proofs about the model, kernel-checked
+```
+
+- **The boundary is chosen up front.** Extraction starts from named items (Charon's
+  `--start-from`) with dependency crates opaque, so the cut lands at a clean type seam and each
+  target's LLBC stays small enough for Aeneas.
+- **The holes come named.** Aeneas's `-split-files` emits `*External_Template.lean`, listing
+  exactly what to supply. Fills go in the committed `*External.lean` beside them.
+- **Gaps are closed on the record.** A pre-patch rewrites the Rust before Charon, a post-patch
+  the Lean after Aeneas; each names its gap on a `Gap:` line, listed in the inventory.
+
+## Setup
+
+Works on macOS and Linux. Prerequisites, installed once:
+
+- `rustup` - provides Charon's pinned Rust nightly automatically.
+- `elan` - Lean toolchain manager (installs Lean v4.35.0, pinned by `lean-toolchain`).
+- `opam` (2.5+) - OCaml package manager for Aeneas; setup creates an `aeneas-<pin>` switch
+  (OCaml 5.3.0) whose only repository is a pinned opam-repository commit, so the resolved
+  package set cannot drift. Projects on the same pin share it.
+- GNU `make` >= 4 - the default `make` on Linux; on macOS `brew install make` provides `gmake`.
+- `python` >= 3.11
+
+System libraries (e.g. `gmp` for zarith) are installed by opam through your platform's package
+manager. Then build from the pinned commits:
+
+```sh
+./scripts/setup.sh              # both stages, in order
+./scripts/setup.sh toolchain    # 1. fetch vendor/, build Charon + Aeneas (Rust + OCaml)
+./scripts/setup.sh lean         # 2. Mathlib cache, extraction, lake build
+```
+
+Stage 2 needs stage 1's `vendor/aeneas` (a Lake path dependency) and binaries, and a target. It
+fetches only the Mathlib oleans the sources import, then compiles the Aeneas Lean library from
+source: a long build, paid once, as later `lake build`s reuse `.lake/`.
+
+Before pushing, run the checks CI runs: `scripts/ci_checks.py`.
+
+## Layout
+
+```
+repos.lock                 the pinned repos: toolchain + source (shallow checkouts in vendor/)
+targets.toml               what is extracted: one Charon + Aeneas run per target
+patches/pre/<repo>/        Rust rewrites, applied by scripts/fetch.sh repos
+patches/post/              Lean rewrites of the generated model, applied by extract.py
+libs/<Lib>/Model/<Target>/ Aeneas output (gitignored) + hand-written *External.lean fills
+tests/difftest/            differential tests: a Lean half and a Rust half per test
+extractions/               work dir: llbcs, logs, run.json, staged Lean (gitignored)
+docs/gap-report.md         the gap inventory (committed; review it in the diff)
+scripts/                   the pipeline; scripts/README.md says which to run when
+```
+
+Target names are Lean module components - CamelCase, `[A-Z][A-Za-z0-9]*` - so target `Foo`'s
+model is module `<Lib>.Model.Foo.Funs`. `extract.py` enforces that and derives every path from
+the target name; the library name is the lakefile's default target.
+
+Each run resets `vendor/` to its pins + `patches/pre/`; a checkout off its pin is an error, a
+patch that stops applying fails the run. `extract.py --local` skips the reset, so its
+inventory is not for commit.
+
+## Extraction
+
+```sh
+python scripts/extract.py                   # every target
+python scripts/extract.py --only TARGET     # one target
+python scripts/extract.py --local           # vendor/ as is; inventory not for commit
+python scripts/extract.py --dry-run         # list and validate, no toolchain needed
+python scripts/gap_report.py extractions    # re-render the inventory of a finished run
+```
+
+A run writes its work files to `extractions/`, copies each usable model into
+`libs/<Lib>/Model/<Target>/`, leaving hand-written files there untouched, and writes the
+inventory to `docs/gap-report.md`. A partial or `--local` run's inventory is marked not for
+commit; CI checks the committed one against a full run. The pipeline's only edits to generated
+code are the post-patches and one linter option (`sync_dest` in `scripts/extract.py`).
+
+## Guardrails
+
+CI (`.github/workflows/lean.yml`) builds Charon + Aeneas, extracts every target and runs
+`lake build`. Its checks live in `scripts/ci_checks.py`, which runs the same way locally:
+`targets.toml`, `libs/` and the gap report against a fresh extraction, the `native_decide` ban,
+ruff and the difftests. Before bootstrap there is nothing to extract, and CI runs only the
+toolchain build and the static checks.

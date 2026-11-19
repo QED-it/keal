@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""
+scripts/bootstrap.py: connect a Rust repo to this template, once, with one target.
+
+    scripts/bootstrap.py URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
+
+Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
+if missing, picks the target, names the Lean library, then runs extract.py.
+
+The target, unless --target names one: a free, non-generic, `unsafe`-free `pub fn` from the
+crate's src/, simplest signature and shortest body first. Each candidate is extracted until one
+is clean with no `unsafe` in any crate function Charon translated; the first with no axioms (no
+external dependency) wins, else the one with fewest.
+"""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from datetime import date
+from pathlib import Path
+
+import extract
+import gap_report
+
+ROOT = extract.ROOT
+LOCK, TARGETS, LAKEFILE = ROOT / "repos.lock", ROOT / extract.TARGETS_FILE, ROOT / "lakefile.toml"
+TOOLCHAIN = {"aeneas", "charon"}  # repos.lock's other entries
+TRIES = 10  # candidates extracted before giving up
+TRIALS = ROOT / "extractions/bootstrap"  # their work dir
+
+ROOT_LEAN = """\
+/- The `{lib}` library.
+
+   `Model/<Target>/`, one per targets.toml target: Charon + Aeneas output beside its
+   hand-written `*External.lean` fills. The lakefile glob builds them; this root cannot import
+   them, as two targets may declare the same external names. -/
+"""
+
+
+def camel(s: str) -> str:
+    """`ed25519-compact` -> `Ed25519Compact`: a Lean module component."""
+    return "".join(w[:1].upper() + w[1:] for w in re.split(r"[-_]+", s))
+
+
+def run(*cmd, **kw) -> str:
+    """Run `cmd` with the tools' environment: its stdout, unless passed through. Exits if it
+    fails."""
+    cmd = [str(c) for c in cmd]
+    kw = {"env": extract.build_env(), "stdout": subprocess.PIPE} | kw
+    p = subprocess.run(cmd, text=True, **kw)
+    if p.returncode:
+        sys.exit(f"failed (exit {p.returncode}): {' '.join(cmd)}")
+    return p.stdout
+
+
+# --- the Rust source, as text ---------------------------------------------
+
+# Comments and string/char literals: blanked, newlines kept, so only code is scanned.
+NOISE = re.compile(r"""//[^\n]*|/\*.*?\*/|r(#*)".*?"\1"""
+                   r"""|b?"(?:\\.|[^"\\])*"|b?'(?:\\[^']*|[^'\\])'""", re.S)
+UNSAFE = re.compile(r"\bunsafe\b")
+PRIMITIVE = {"bool", "char", "str", "mut", "f32", "f64",
+             *(f"{s}{n}" for s in "ui" for n in ("8", "16", "32", "64", "128", "size"))}
+
+
+def functions(path: Path) -> list[dict]:
+    """Each `fn` with a body in `path`: lines (attributes included), brace depth, text."""
+    code = NOISE.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), path.read_text())
+    fns = []
+    for m in re.finditer(r"\bfn\s+(\w+)", code):
+        depth, open_ = 0, None
+        for open_ in re.compile(r"[][(){};]").finditer(code, m.end()):
+            depth += (open_[0] in "([") - (open_[0] in ")]")
+            if not depth and open_[0] in "{;":
+                break  # the signature's end, outside `[u8; 4]` and the like
+        if not open_ or open_[0] != "{":
+            continue  # no body: a trait or extern declaration
+        depth, end = 0, len(code)
+        for b in re.compile(r"[{}]").finditer(code, open_.start()):
+            depth += 1 if b[0] == "{" else -1
+            if not depth:
+                end = b.end()
+                break
+        start = max(code.rfind(c, 0, m.start()) for c in ";{}") + 1
+        fns.append({
+            "name": m[1],
+            "first": code.count("\n", 0, start) + 1,
+            "last": code.count("\n", 0, end) + 1,
+            "depth": code.count("{", 0, start) - code.count("}", 0, start),
+            "prefix": code[start:m.start()],
+            "sig": code[m.start():open_.start()],
+            "body": code[open_.start():end],
+        })
+    return fns
+
+
+def is_unsafe(f: dict) -> bool:
+    return bool(UNSAFE.search(f["prefix"] + f["sig"] + f["body"]))
+
+
+def candidates(crate: Path) -> list[str]:
+    """The crate's free, non-generic, `unsafe`-free `pub fn` paths, simplest first."""
+    src, ranked = crate / "src", []
+    for path in sorted(src.rglob("*.rs")):
+        parts = list(path.relative_to(src).with_suffix("").parts)
+        if parts[0] == "bin":
+            continue
+        if parts[-1] == "mod" or parts in (["lib"], ["main"]):
+            parts.pop()
+        for f in functions(path):
+            attrs = re.findall(r"#\[[^\]]*\]", f["prefix"])
+            quals = re.sub(r"#\[[^\]]*\]", "", f["prefix"]).split()
+            if (f["depth"] or quals not in (["pub"], ["pub", "const"]) or is_unsafe(f)
+                    or any("test" in a for a in attrs)
+                    or re.match(r"fn\s+\w+\s*<", f["sig"])
+                    or re.search(r"\b(impl|dyn)\b|\*\s*(const|mut)\b", f["sig"])):
+                continue
+            # cfg-gated last (the feature may be off), then named types in the signature
+            # (parameter names and lifetimes dropped), then length.
+            types = re.sub(r"\bfn\s+\w+|'\w+|\b\w+\s*:(?!:)", " ", f["sig"])
+            score = (any(a.startswith("#[cfg(") for a in attrs),
+                     len(set(re.findall(r"[A-Za-z_]\w*", types)) - PRIMITIVE), len(f["body"]))
+            ranked.append((score, "::".join(["crate", *parts, f["name"]])))
+    return [p for _, p in sorted(ranked)]
+
+
+def unsafe_items(llbc: Path, repo: Path) -> list[str]:
+    """Crate functions Charon translated whose source contains `unsafe`, as file:line. A source
+    file it cannot read counts as unsafe."""
+    tc = json.loads(llbc.read_bytes())["translated"]
+    files = {f["id"]: f["name"].get("Local") for f in tc["files"]}
+    extents, hits = {}, []  # file -> line spans of its unsafe fns
+    for d in filter(None, tc["fun_decls"]):
+        if not d["item_meta"]["is_local"]:
+            continue
+        span = next(iter(d["item_meta"]["span"].values()))["data"]
+        name, line = files.get(span["file_id"]), span["beg"]["line"]
+        if name not in extents:
+            p = repo / name if name else None
+            extents[name] = ([(f["first"], f["last"]) for f in functions(p) if is_unsafe(f)]
+                             if p and p.is_file() else None)
+        if extents[name] is None or any(a <= line <= b for a, b in extents[name]):
+            hits.append(f"{name}:{line}")
+    return hits
+
+
+# --- the steps ------------------------------------------------------------
+
+
+def resolve(url: str, ref: str) -> str:
+    """REF's commit; an annotated tag's peeled one."""
+    if re.fullmatch(r"[0-9a-f]{40}", ref):
+        return ref
+    refs = [ln.split("\t") for ln in run("git", "ls-remote", url, ref).splitlines()]
+    shas = [s for s, r in refs if r.endswith("^{}")] or [s for s, _ in refs]
+    if not shas:
+        sys.exit(f"{url}: no ref {ref!r}")
+    return shas[0]
+
+
+def pin_lockfile(name: str, repo: Path, crate: Path):
+    """`cargo --locked` needs a Cargo.lock: a source without one gets it as a pre-patch."""
+    ws = run("cargo", "locate-project", "--workspace", "--message-format", "plain", cwd=crate)
+    lock = Path(ws.strip()).parent / "Cargo.lock"
+    if lock.exists():
+        return
+    run("cargo", "generate-lockfile", cwd=crate)
+    rel = lock.resolve().relative_to(repo.resolve()).as_posix()
+    run("git", "-C", repo, "add", "-f", rel)
+    patch = ROOT / extract.PRE_PATCH_DIR / name / "00-cargo-lock.patch"
+    patch.parent.mkdir(parents=True, exist_ok=True)
+    # A plain diff, whatever the user's git config says.
+    diff = run("git", "-C", repo, "diff", "--cached", "--no-ext-diff", "--no-color",
+               "--src-prefix=a/", "--dst-prefix=b/", "--", rel)
+    patch.write_text(f"Gap: the missing Cargo.lock, which `cargo --locked` needs (bootstrap.py, "
+                     f"{date.today()})\n\n{diff}")
+    run(ROOT / "scripts/fetch.sh", "repos", stdout=None)  # applies it, as every later run will
+
+
+def try_targets(paths: list[str], write, repo: Path):
+    """Extract candidates until one is clean, `unsafe`-free and axiom-free: (axioms, name, path)
+    of the best, or None."""
+    TRIALS.mkdir(parents=True, exist_ok=True)
+    env, best = extract.build_env(), None
+    for path in paths[:TRIES]:
+        name = camel(path.rsplit("::", 1)[-1])
+        if not extract.MODULE_NAME.fullmatch(name):
+            continue
+        write(name, path)
+        t = extract.parse_targets()["targets"][0]
+        t["run"], _ = extract.extract_one(t, TRIALS, [str(extract.AENEAS)], env)
+        rec = gap_report.scan_target(TRIALS, t)
+        clean = rec["verdict"] == gap_report.Verdict.CLEAN
+        unsafe = unsafe_items(TRIALS / f"{name}.llbc", repo) if clean else []
+        print(f"    {path}: {rec['verdict']}, {len(rec['axioms'])} axiom(s)"
+              + (f", unsafe at {', '.join(unsafe)}" if unsafe else ""))
+        if clean and not unsafe and (best is None or len(rec["axioms"]) < best[0]):
+            best = (len(rec["axioms"]), name, path)
+            if not best[0]:
+                break
+    return best
+
+
+def main() -> int:
+    sys.stdout.reconfigure(line_buffering=True)  # in order with the tools' output when piped
+    ap = argparse.ArgumentParser(description="Connect a Rust repo to this template, once.")
+    ap.add_argument("url", help="git URL, or OWNER/REPO on GitHub")
+    ap.add_argument("--ref", default="HEAD", help="branch, tag or commit to pin (default: HEAD)")
+    ap.add_argument("--crate", default=".", help="the crate's directory in the repo (default: .)")
+    ap.add_argument("--target", help="the item to extract, e.g. crate::module::function")
+    ap.add_argument("--lib", help="the Lean library name (default: the crate's, in CamelCase)")
+    args = ap.parse_args()
+
+    url = args.url
+    if re.fullmatch(r"[\w.-]+/[\w.-]+", url):
+        url = f"https://github.com/{url}"
+    name = url.rstrip("/").removesuffix(".git").rsplit("/", 1)[-1]
+    template = TARGETS.read_text()
+    if tomllib.loads(template).get("target") or extract.lock_names() - TOOLCHAIN - {name}:
+        sys.exit("already bootstrapped: start from a fresh clone of the template")
+    if name in TOOLCHAIN:
+        sys.exit(f"{name!r} is a toolchain repo")
+
+    print(f"==> pin {url}")
+    if name not in extract.lock_names():  # else a failed run's pin, kept
+        sha = resolve(url, args.ref)
+        with LOCK.open("a") as fh:
+            fh.write(f"{name:<19} {url:<52} {sha}\n")
+    run(ROOT / "scripts/fetch.sh", "repos", stdout=None)
+    repo = ROOT / "vendor" / name
+    crate = repo / args.crate
+    manifest = tomllib.loads((crate / "Cargo.toml").read_text())
+    if "package" not in manifest:
+        members = manifest.get("workspace", {}).get("members", [])
+        sys.exit(f"{crate}: a workspace; pass --crate, one of: {', '.join(members)}")
+    lib = args.lib or camel(manifest["package"]["name"])
+    if not extract.MODULE_NAME.fullmatch(lib):
+        sys.exit(f"library name {lib!r} must match [A-Z][A-Za-z0-9]*: pass --lib")
+    pin_lockfile(name, repo, crate)
+
+    if not (extract.CHARON.exists() and extract.AENEAS.exists()):
+        print("==> build the toolchain (once)")
+        run(ROOT / "scripts/setup.sh", "toolchain", stdout=None)
+
+    keys = f'repo = "{name}"\ncrate = "{args.crate}"\n'
+    head = template.replace("[defaults]\n", "[defaults]\n" + keys, 1)
+
+    def write(target: str, path: str):
+        TARGETS.write_text(head + f'\n[[target]]\nname = "{target}"\nstart_from = ["{path}"]\n')
+
+    paths = [args.target] if args.target else candidates(crate)
+    print(f"==> pick a target: {len(paths)} candidate(s), up to {TRIES} tried")
+    best = try_targets(paths, write, repo)
+    if not best:
+        TARGETS.write_text(template)
+        sys.exit(f"no candidate extracted clean and unsafe-free: pass --target "
+                 f"(logs in {TRIALS.relative_to(ROOT)}/)")
+    _, target, path = best
+    write(target, path)
+
+    print(f"==> library {lib}, target {target} = {path}")
+    LAKEFILE.write_text(LAKEFILE.read_text().replace(f'"{gap_report.LIB}', f'"{lib}'))
+    (ROOT / "libs").mkdir(exist_ok=True)
+    (ROOT / "libs" / f"{lib}.lean").write_text(ROOT_LEAN.format(lib=lib))
+    run(sys.executable, ROOT / "scripts/extract.py", stdout=None)
+    # The templates' axioms as the first fills, so `lake build` runs.
+    model = ROOT / "libs" / lib / "Model" / target
+    for tpl in model.glob("*External_Template.lean"):
+        fill = model / tpl.name.replace("_Template", "")
+        if not fill.exists():
+            shutil.copyfile(tpl, fill)
+
+    print(f"\n==> connected {name}: model in libs/{lib}/Model/{target}/, report in "
+          f"{gap_report.REPORT}\n    next: scripts/setup.sh lean (Mathlib, lake build), commit")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

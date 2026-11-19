@@ -1,0 +1,19 @@
+# The differential tests' Rust halves, a [[bin]] per test directory, each run by
+# `scripts/ci_checks.py difftest`. It seeds Cargo.lock (unversioned) from the source's, so the
+# crates the source uses are at its versions. A test adds, e.g.:
+#
+#   [[bin]]
+#   name = "foo"            # foo/main.rs, beside its Lean half foo/foo.lean
+#   path = "foo/main.rs"
+#
+#   [dependencies]
+#   <crate> = { path = "../../vendor/<repo>/<crate>" }
+[package]
+name = "difftest"
+edition = "2021"
+
+# The halves' shared helpers, as `difftest::...`.
+[lib]
+path = "lib.rs"
+
+[workspace]
