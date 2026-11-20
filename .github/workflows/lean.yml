@@ -69,51 +69,35 @@ jobs:
             vendor/aeneas/bin/aeneas
           key: ${{ steps.key.outputs.key }}
 
-  # On the bare template (no target), only the steps that need none: the Mathlib fetch and the
-  # Aeneas library build, which leave warm caches for the test/ branches.
-  lean:
-    needs: toolchain
+  # Mathlib and the Aeneas Lean library: no target or binaries needed, so beside the toolchain
+  # build. The bare template's whole Lean CI; its caches start every test/ branch warm.
+  lean-deps:
     runs-on: ubuntu-latest
-    timeout-minutes: 90     # cold: ~30m Mathlib, then cached
+    timeout-minutes: 90     # cold: ~30m, then cached
+    outputs:
+      lake-key: ${{ steps.keys.outputs.lake }}
+      aeneas-key: ${{ steps.keys.outputs.aeneas }}
     steps:
       - uses: actions/checkout@v5
 
-      # aeneas is the lake path dep, the source repo the extraction input. fetch.sh repos
-      # applies patches/pre/, so a patch broken by upstream fails here.
+      # aeneas is the lake path dep. fetch.sh repos applies patches/pre/, so a patch broken by
+      # upstream fails here.
       - name: Fetch pinned sources
         run: ./scripts/fetch.sh repos
 
-      # Where the build leaves them - after the fetch, which recreates vendor/.
-      - name: Restore the translator binaries
-        if: needs.toolchain.outputs.targets == 'true'
-        uses: actions/cache/restore@v5
-        with:
-          path: |
-            vendor/charon/bin/charon
-            vendor/charon/bin/charon-driver
-            vendor/aeneas/bin/aeneas
-          key: ${{ needs.toolchain.outputs.key }}
-          fail-on-cache-miss: true
-
-      # The fills import the extracted model, so `lake build` needs it. Before the ~30m Mathlib
-      # fetch, so a broken extraction fails fast. Writes docs/gap-report.md; the work dir is
-      # extractions/ (gitignored), where the diagnostics upload below looks.
-      - name: Extract every target
-        if: needs.toolchain.outputs.targets == 'true'
-        run: python3 scripts/extract.py
-
-      # libs/ and the gap report must be what the pinned toolchain emits.
-      - name: Check the committed extraction is current
-        if: needs.toolchain.outputs.targets == 'true'
-        run: python3 scripts/ci_checks.py extraction
-
-      # After the fetch: the module list covers the Aeneas backend under vendor/ too.
-      - name: Determine Mathlib imports
-        id: mathlib-imports
+      # lake: .lake/packages, by the Mathlib modules imported, the Aeneas backend's included.
+      # aeneas: its build under vendor/, outside .lake/packages; an exact key on the pin.
+      - name: Cache keys
+        id: keys
         run: |
           modules="$(./scripts/fetch.sh mathlib --list)"
           printf '%s\n' "$modules"
-          echo "hash=$(printf '%s\n' "$modules" | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          imports="$(printf '%s\n' "$modules" | sha256sum | cut -d ' ' -f 1)"
+          sha="$(awk '$1 == "aeneas" { print $3 }' repos.lock)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "error: no aeneas pin in repos.lock" >&2; exit 1; }
+          os="${{ runner.os }}-${{ runner.arch }}"
+          echo "lake=lake-deps-$os-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'repos.lock') }}-$imports" >> "$GITHUB_OUTPUT"
+          echo "aeneas=aeneas-build-$os-$sha-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}" >> "$GITHUB_OUTPUT"
 
       # A partial hit off restore-keys leaves cache-hit false, so the fetch below tops
       # the restored packages up with whatever the current module list adds.
@@ -122,26 +106,18 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .lake/packages
-          key: lake-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'repos.lock') }}-${{ steps.mathlib-imports.outputs.hash }}
+          key: ${{ steps.keys.outputs.lake }}
           restore-keys: lake-deps-${{ runner.os }}-${{ runner.arch }}-
-
-      # Aeneas is a path dep: Lake builds it under vendor/, outside the cache above.
-      # Exact key on the repos.lock pin, no restore-keys: never another commit's build.
-      - name: Read the Aeneas pin
-        id: aeneas-pin
-        run: |
-          sha="$(awk '$1 == "aeneas" { print $3 }' repos.lock)"
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "error: no aeneas pin in repos.lock" >&2; exit 1; }
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Restore Aeneas build cache
         id: aeneas-cache
         uses: actions/cache/restore@v5
         with:
           path: vendor/aeneas/backends/lean/.lake
-          key: aeneas-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.aeneas-pin.outputs.sha }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+          key: ${{ steps.keys.outputs.aeneas }}
 
-      - name: Set up Lean environment
+      - &setup-lean
+        name: Set up Lean environment
         uses: leanprover/lean-action@v1
         with:
           lake-package-directory: .
@@ -157,32 +133,79 @@ jobs:
         if: steps.lake-deps-cache.outputs.cache-hit != 'true'
         run: ./scripts/fetch.sh mathlib
 
-      # The slow part of a cold build, and the bare template's whole one.
       - name: Build the Aeneas library
         run: lake build aeneas/Aeneas
 
-      - name: Build proof package
-        if: needs.toolchain.outputs.targets == 'true'
-        run: lake build
-
-      # Before the guardrail below, so a rejected PR still leaves the cache populated.
       - name: Save Lean dependency cache
         if: steps.lake-deps-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: .lake/packages
-          key: lake-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'repos.lock') }}-${{ steps.mathlib-imports.outputs.hash }}
+          key: ${{ steps.keys.outputs.lake }}
 
       - name: Save Aeneas build cache
         if: steps.aeneas-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: vendor/aeneas/backends/lean/.lake
-          key: aeneas-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.aeneas-pin.outputs.sha }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+          key: ${{ steps.keys.outputs.aeneas }}
+
+  # The extraction and the proofs: a bootstrapped project only.
+  lean:
+    needs: [toolchain, lean-deps]
+    if: needs.toolchain.outputs.targets == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      # The source repo is the extraction input; aeneas the lake path dep.
+      - name: Fetch pinned sources
+        run: ./scripts/fetch.sh repos
+
+      # Where the build leaves them - after the fetch, which recreates vendor/.
+      - name: Restore the translator binaries
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            vendor/charon/bin/charon
+            vendor/charon/bin/charon-driver
+            vendor/aeneas/bin/aeneas
+          key: ${{ needs.toolchain.outputs.key }}
+          fail-on-cache-miss: true
+
+      # The fills import the extracted model, so `lake build` needs it. Writes
+      # docs/gap-report.md; the work dir is extractions/ (gitignored), where the diagnostics
+      # upload below looks.
+      - name: Extract every target
+        run: python3 scripts/extract.py
+
+      # libs/ and the gap report must be what the pinned toolchain emits.
+      - name: Check the committed extraction is current
+        run: python3 scripts/ci_checks.py extraction
+
+      # What lean-deps left, by its exact keys.
+      - name: Restore Lean dependency cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .lake/packages
+          key: ${{ needs.lean-deps.outputs.lake-key }}
+          fail-on-cache-miss: true
+
+      - name: Restore Aeneas build cache
+        uses: actions/cache/restore@v5
+        with:
+          path: vendor/aeneas/backends/lean/.lake
+          key: ${{ needs.lean-deps.outputs.aeneas-key }}
+          fail-on-cache-miss: true
+
+      - *setup-lean
+
+      - name: Build proof package
+        run: lake build
 
       # Each test under tests/difftest/ against the source. Needs an extraction.
       - name: Differential tests
-        if: needs.toolchain.outputs.targets == 'true'
         run: python3 scripts/ci_checks.py difftest
 
       # On failure only: the emitted Lean, the Charon and Aeneas logs (files, not stdout)
