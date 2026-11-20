@@ -1,4 +1,4 @@
-# Rust -> Lean verification template
+# rust-fv-tool: formal verification of Rust in Lean 4
 
 A reproducible pipeline that translates Rust to Lean 4 for proofs about the source itself:
 Charon lowers Rust to LLBC (borrows made explicit), Aeneas turns LLBC into pure Lean functions.
@@ -10,8 +10,8 @@ surfaces as a named hole in a committed inventory, `docs/gap-report.md`.
 <!-- template only: scripts/bootstrap.py drops this section -->
 
 ```sh
-git clone -o template https://github.com/QED-it/rust-fv-tool my-verification && cd my-verification
-git remote set-url --push template no-push           # pull template updates, never push there
+git clone -o tool https://github.com/QED-it/rust-fv-tool my-verification && cd my-verification
+git remote set-url --push tool no-push               # pull tool updates, never push there
 scripts/bootstrap.py https://github.com/OWNER/REPO   # or OWNER/REPO; --help for the options
 scripts/setup.sh lean                                # Mathlib cache, lake build
 git add -A && git commit -m "Bootstrap OWNER/REPO"
@@ -82,7 +82,7 @@ source: a long build, paid once, as later `lake build`s reuse `.lake/`.
 
 Before pushing, run the checks CI runs: `scripts/ci_checks.py`.
 
-`git pull template main` merges later changes from the template,
+`git pull tool main` merges later changes from the tool,
 [QED-it/rust-fv-tool](https://github.com/QED-it/rust-fv-tool).
 
 ## Layout
@@ -147,10 +147,10 @@ The bootstrap target is a smoke test: the simplest item that extracts clean. Fro
 7. To bump the source: its new commit in `repos.lock`, `rm -rf vendor/<repo>`, then
    `extract.py`.
 
-## Developing the template
+## Developing the tool
 <!-- template only: scripts/bootstrap.py drops this section -->
 
-`main` is the bare template, with nothing to extract: its CI runs the static checks, builds the
+`main` is the bare tool, with nothing to extract: its CI runs the static checks, builds the
 toolchain, fetches Mathlib and builds the Aeneas library, so the caches are warm for test
 branches. Test a change with a clean bootstrap on a fresh `test/<name>` branch, never merged: CI
 fails a `test/` or bootstrapped branch into `main`. `vendor/` and `.lake/` are unversioned and
@@ -165,7 +165,7 @@ git add -A && git commit -m "Bootstrap OWNER/REPO"
 git push -u origin test/<name>                      # full CI, from main's warm caches
 ```
 
-Template fixes go on their own branch off `main`, never on the test branch. To clean up:
+Tool fixes go on their own branch off `main`, never on the test branch. To clean up:
 
 ```sh
 git switch -f main && git branch -D test/<name>     # -f drops an uncommitted bootstrap
