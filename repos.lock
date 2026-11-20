@@ -5,3 +5,4 @@ aeneas              https://github.com/AeneasVerif/aeneas                c2d2343
 charon              https://github.com/AeneasVerif/charon                a58d159210b3a36fedeaba4437bda896a8b12f0d
 
 # source under verification: scripts/bootstrap.py appends it; targets.toml selects the items
+orchard             https://github.com/QED-it/orchard                    f0d86091e20e32b85f8421f64165ac90324227bc
