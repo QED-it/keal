@@ -100,10 +100,6 @@ def functions(path: Path) -> list[dict]:
     return fns
 
 
-def is_unsafe(f: dict) -> bool:
-    return bool(UNSAFE.search(f["prefix"] + f["sig"] + f["body"]))
-
-
 def candidates(crate: Path) -> list[str]:
     """The crate's free, non-generic, `unsafe`-free `pub fn` paths, simplest first."""
     src, ranked = crate / "src", []
@@ -116,7 +112,8 @@ def candidates(crate: Path) -> list[str]:
         for f in functions(path):
             attrs = re.findall(r"#\[[^\]]*\]", f["prefix"])
             quals = re.sub(r"#\[[^\]]*\]", "", f["prefix"]).split()
-            if (f["depth"] or quals not in (["pub"], ["pub", "const"]) or is_unsafe(f)
+            if (f["depth"] or quals not in (["pub"], ["pub", "const"])
+                    or UNSAFE.search(f["prefix"] + f["sig"] + f["body"])
                     or any("test" in a for a in attrs)
                     or re.match(r"fn\s+\w+\s*<", f["sig"])
                     or re.search(r"\b(impl|dyn)\b|\*\s*(const|mut)\b", f["sig"])):
