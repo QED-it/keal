@@ -110,6 +110,20 @@ def functions(path: Path) -> list[dict]:
     return fns
 
 
+def mod_attrs(src: Path, parts: list[str]) -> list[str]:
+    """The attributes on the `mod` declarations of module `parts` and of each module above it:
+    a `#[cfg]` there gates every fn in the file."""
+    attrs = []
+    for i, name in enumerate(parts):
+        up = src.joinpath(*parts[:i])
+        decl = re.compile(rf"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+{name}\s*;")
+        for f in [up / "mod.rs", up.with_suffix(".rs")] if i else [src / "lib.rs", src / "main.rs"]:
+            if f.is_file():
+                attrs += [a for m in decl.finditer(blanked(f))
+                          for a in re.findall(r"#\[[^\]]*\]", m[1])]
+    return attrs
+
+
 def candidates(crate: Path) -> list[str]:
     """The crate's free, non-generic, `unsafe`-free `pub fn` paths, simplest first."""
     src, ranked = crate / "src", []
@@ -119,8 +133,9 @@ def candidates(crate: Path) -> list[str]:
             continue
         if parts[-1] == "mod" or parts in (["lib"], ["main"]):
             parts.pop()
+        outer = mod_attrs(src, parts)
         for f in functions(path):
-            attrs = re.findall(r"#\[[^\]]*\]", f["prefix"])
+            attrs = outer + re.findall(r"#\[[^\]]*\]", f["prefix"])
             quals = re.sub(r"#\[[^\]]*\]", "", f["prefix"]).split()
             if (f["depth"] or quals not in (["pub"], ["pub", "const"])
                     or UNSAFE.search(f["prefix"] + f["sig"] + f["body"])
@@ -128,7 +143,8 @@ def candidates(crate: Path) -> list[str]:
                     or re.match(r"fn\s+\w+\s*<", f["sig"])
                     or re.search(r"\b(impl|dyn)\b|\*\s*(const|mut)\b", f["sig"])):
                 continue
-            # cfg-gated last (the feature may be off), then named types in the signature
+            # cfg-gated last, the fn or a module it is in (the feature may be off: Charon
+            # builds the default features), then named types in the signature
             # (parameter names and lifetimes dropped), then code length, comments and
             # whitespace left out.
             types = re.sub(r"\bfn\s+\w+|'\w+|\b\w+\s*:(?!:)", " ", f["sig"])
