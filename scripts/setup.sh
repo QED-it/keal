@@ -36,6 +36,10 @@ setup_toolchain() {
   }
 
   echo "==> toolchain 2/5: Aeneas deps in opam switch $OPAM_SWITCH"
+  # An SDK newer than the running macOS declares calls the OS lacks (the macOS 27 SDK's pipe2
+  # and dup3 on macOS 26): OCaml's configure finds them, they link weak, and Unix.pipe calls
+  # NULL (ocamlbuild segfaults building topkg). A switch built without this: opam switch remove.
+  [ "$(uname -s)" != Darwin ] || export ac_cv_func_pipe2=no ac_cv_func_dup3=no
   # The switch sees only the pinned opam-repository commit.
   opam repository list --all --short | grep -qx "$OPAM_SWITCH" \
     || opam repository add "$OPAM_SWITCH" "$OPAM_REPO#$OPAM_REPO_SHA" --dont-select
