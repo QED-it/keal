@@ -7,6 +7,7 @@ inviting drift. Whatever falls outside Aeneas's supported subset is not silently
 surfaces as a named hole in a committed inventory, `docs/gap-report.md`.
 
 ## Start a project
+<!-- template only: scripts/bootstrap.py drops this section -->
 
 ```sh
 git clone -o template https://github.com/QED-it/rust-fv-tool my-verification && cd my-verification
@@ -17,21 +18,10 @@ git add -A && git commit -m "Bootstrap OWNER/REPO"
 git remote add origin <project repo> && git push -u origin main
 ```
 
-`bootstrap.py` runs once (prerequisites below). It:
-
-1. Pins the repo at `--ref` (default `HEAD`) in `repos.lock`. A source without a committed
-   `Cargo.lock` gets one as a pre-patch, since Charon builds with `cargo --locked`.
-2. Builds Charon and Aeneas if missing (`setup.sh toolchain`, ~25m once).
-3. Picks one target, unless `--target crate::path::function` names it (taken as given).
-   Candidates are free, non-generic, `unsafe`-free `pub fn`s from `src/`, simplest signature
-   and shortest body first. It extracts up to 10 in turn until one is clean with no `unsafe`
-   in any crate function Charon translated, preferring one with no axioms (no external
-   dependency).
-4. Names the Lean library after the crate (`ed25519-compact` -> `Ed25519Compact`, or `--lib`),
-   writes `targets.toml` and `libs/<Lib>.lean`, then runs `extract.py`.
-
-More targets go in `targets.toml` by hand. `git pull template main` merges later template
-changes.
+`bootstrap.py` runs once (prerequisites below). It pins the repo in `repos.lock`, builds Charon
+and Aeneas if missing (`setup.sh toolchain`, ~25m once), picks one target that extracts clean (or
+takes `--target`), names the Lean library after the crate (or `--lib`), then extracts it.
+`--help` says how the target is picked.
 
 ## Pipeline
 
@@ -92,6 +82,9 @@ source: a long build, paid once, as later `lake build`s reuse `.lake/`.
 
 Before pushing, run the checks CI runs: `scripts/ci_checks.py`.
 
+`git pull template main` merges later changes from the template,
+[QED-it/rust-fv-tool](https://github.com/QED-it/rust-fv-tool).
+
 ## Layout
 
 ```
@@ -106,9 +99,10 @@ docs/gap-report.md         the gap inventory (committed; review it in the diff)
 scripts/                   the pipeline; scripts/README.md says which to run when
 ```
 
-Target names are Lean module components - CamelCase, `[A-Z][A-Za-z0-9]*` - so target `Foo`'s
-model is module `<Lib>.Model.Foo.Funs`. `extract.py` enforces that and derives every path from
-the target name; the library name is the lakefile's default target.
+More targets go in `targets.toml` by hand. Target names are Lean module components - CamelCase,
+`[A-Z][A-Za-z0-9]*` - so target `Foo`'s model is module `<Lib>.Model.Foo.Funs`. `extract.py`
+enforces that and derives every path from the target name; the library name is the lakefile's
+default target.
 
 Each run resets `vendor/` to its pins + `patches/pre/`; a checkout off its pin is an error, a
 patch that stops applying fails the run. `extract.py --local` skips the reset, so its
@@ -135,15 +129,16 @@ code are the post-patches and one linter option (`sync_dest` in `scripts/extract
 CI (`.github/workflows/lean.yml`) builds Charon + Aeneas, extracts every target and runs
 `lake build`. Its checks live in `scripts/ci_checks.py`, which runs the same way locally:
 `targets.toml`, `libs/` and the gap report against a fresh extraction, the `native_decide` ban,
-ruff and the difftests. Before bootstrap (the template itself) there is nothing to extract: CI
-runs the static checks, builds the toolchain, fetches Mathlib and builds the Aeneas library, so
-the caches are warm for test branches.
+ruff and the difftests.
 
 ## Developing the template
+<!-- template only: scripts/bootstrap.py drops this section -->
 
-`main` is the bare template. Test a change with a clean bootstrap on a fresh `test/<name>`
-branch, never merged: CI fails a `test/` or bootstrapped branch into `main`. `vendor/` and
-`.lake/` are unversioned and survive branch switches, so the toolchain and Mathlib are built once.
+`main` is the bare template, with nothing to extract: its CI runs the static checks, builds the
+toolchain, fetches Mathlib and builds the Aeneas library, so the caches are warm for test
+branches. Test a change with a clean bootstrap on a fresh `test/<name>` branch, never merged: CI
+fails a `test/` or bootstrapped branch into `main`. `vendor/` and `.lake/` are unversioned and
+survive branch switches, so the toolchain and Mathlib are built once.
 
 ```sh
 scripts/setup.sh toolchain                          # once

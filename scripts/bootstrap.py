@@ -5,7 +5,8 @@ scripts/bootstrap.py: connect a Rust repo to this template, once, with one targe
     scripts/bootstrap.py URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
 
 Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
-if missing, picks the target, names the Lean library, then runs extract.py.
+if missing, picks the target, names the Lean library, runs extract.py, then makes README.md and
+CLAUDE.md the project's: their template-only sections dropped, the README retitled.
 
 The target, unless --target names one (taken as given): a free, non-generic, `unsafe`-free
 `pub fn` from the crate's src/, simplest signature and shortest body first. Up to 10 are
@@ -19,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import tomllib
 from datetime import date
 from pathlib import Path
@@ -33,6 +35,10 @@ TRIES = 10  # candidates extracted before giving up
 TRIALS = ROOT / "extractions/bootstrap"  # their work dir
 
 ROOT_LEAN = "-- The `{lib}` root; lakefile.toml says why it imports no `Model/` module.\n"
+README, CLAUDE_MD = ROOT / "README.md", ROOT / "CLAUDE.md"
+# As the first line under a `## ` heading of README.md or CLAUDE.md, marks the section as the
+# template's own: bootstrap drops it whole, whatever its heading or text.
+TEMPLATE_ONLY = re.compile(r"\s*<!--\s*template[ -]only\b", re.I)
 
 
 def camel(s: str) -> str:
@@ -188,6 +194,48 @@ def pin_lockfile(name: str, repo: Path, crate: Path) -> Path:
     return ws
 
 
+def sections(text: str) -> list[str]:
+    """Markdown `text` cut before each `# ` and `## ` heading outside a code fence."""
+    out, fenced = [""], False
+    for ln in text.splitlines(keepends=True):
+        if re.match(r" {0,3}(```|~~~)", ln):
+            fenced = not fenced
+        elif not fenced and re.match(r"##? ", ln):
+            out.append("")
+        out[-1] += ln
+    return out
+
+
+def own_docs(name: str, about: str):
+    """README.md and CLAUDE.md made the project's: TEMPLATE_ONLY sections dropped, the README's
+    title, whatever it says, replaced by one naming the source, and `about` closing its intro."""
+    for doc in (README, CLAUDE_MD):
+        if not doc.is_file():
+            continue
+        kept, dropped = [], 0
+        for s in sections(doc.read_text()):
+            first = next((ln for ln in s.splitlines()[1:] if ln.strip()), "")
+            if s.startswith("## ") and TEMPLATE_ONLY.match(first):
+                dropped += 1
+                continue
+            if TEMPLATE_ONLY.search(s):
+                print(f"    {doc.name}: kept {s.splitlines()[0]!r}: its template-only "
+                      f"marker is not the first line under the heading")
+            kept.append(s)
+        if not dropped:
+            print(f"    {doc.name}: no template-only section")
+        if doc == README:
+            # sections() puts the preamble, maybe empty, first: an untitled README's intro.
+            h1 = next((i for i, s in enumerate(kept) if s.startswith("# ")), None)
+            if h1 is None:
+                h1, kept[0] = 0, "# \n" + kept[0]
+            intro = kept[h1].partition("\n")[2].strip("\n")
+            about = textwrap.fill(about, 96, break_on_hyphens=False, break_long_words=False)
+            kept[h1] = "\n\n".join(filter(None, [f"# Rust -> Lean verification of {name}",
+                                                 intro, about])) + "\n\n"
+        doc.write_text("".join(kept).rstrip("\n") + "\n")
+
+
 def try_targets(paths: list[str], write, ws: Path):
     """Extract candidates until one is clean, `unsafe`-free and axiom-free: (axioms, name, path)
     of the best, or None."""
@@ -214,7 +262,8 @@ def try_targets(paths: list[str], write, ws: Path):
 
 def main() -> int:
     sys.stdout.reconfigure(line_buffering=True)  # in order with the tools' output when piped
-    ap = argparse.ArgumentParser(description="Connect a Rust repo to this template, once.")
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n", 2)[-1],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("url", help="git URL, or OWNER/REPO on GitHub")
     ap.add_argument("--ref", help="branch, tag or commit to pin (default: HEAD)")
     ap.add_argument("--crate", default=".", help="the crate's directory in the repo (default: .)")
@@ -237,9 +286,9 @@ def main() -> int:
             if ln.strip() and not ln.startswith("#")]
     pin = next((r[1:] for r in rows if r[0] == name), None)  # a failed run's, kept
     if pin is None:
-        sha = resolve(url, args.ref or "HEAD")
+        pin = [url, resolve(url, args.ref or "HEAD")]
         with LOCK.open("a") as fh:
-            fh.write(f"{name:<19} {url:<52} {sha}\n")
+            fh.write(f"{name:<19} {url:<52} {pin[1]}\n")
     elif pin[0] != url or (args.ref and resolve(url, args.ref) != pin[1]):
         sys.exit(f"an earlier run pinned {pin[0]} @ {pin[1]}: git checkout repos.lock && "
                  f"rm -rf vendor/{name} patches/pre/{name}, then re-run")
@@ -302,6 +351,10 @@ def main() -> int:
         fill = model / tpl.name.replace("_Template", "")
         if not fill.exists():
             shutil.copyfile(tpl, fill)
+    sub = "" if Path(args.crate) == Path(".") else f" (crate `{args.crate}`)"
+    own_docs(name, f"Applied to [{name}]({url}){sub}: Lean library `{lib}`, bootstrapped at "
+                   f"`{pin[1][:12]}` with the target `{target}` = `{path}`. `repos.lock` holds the "
+                   f"current pin, `targets.toml` the targets.")
 
     print(f"\n==> connected {name}: model in libs/{lib}/Model/{target}/, report in "
           f"{gap_report.REPORT}\n    next: scripts/setup.sh lean (Mathlib, lake build), commit")
