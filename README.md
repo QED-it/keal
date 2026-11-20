@@ -141,8 +141,8 @@ the caches are warm for test branches.
 ## Developing the template
 
 `main` is the bare template. Test a change with a clean bootstrap on a fresh `test/<name>`
-branch, never merged: CI fails a bootstrapped branch into `main`. `vendor/` and `.lake/` are
-unversioned and survive branch switches, so the toolchain and Mathlib are built once.
+branch, never merged: CI fails a `test/` or bootstrapped branch into `main`. `vendor/` and
+`.lake/` are unversioned and survive branch switches, so the toolchain and Mathlib are built once.
 
 ```sh
 scripts/setup.sh toolchain                          # once

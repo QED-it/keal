@@ -177,22 +177,36 @@ jobs:
           retention-days: 4
           if-no-files-found: ignore
 
+  # The template's own main stays bare: a test/ branch, or any bootstrapped one, never merges into
+  # it. Named for the rule, which is what a PR's check list shows. Projects made from the
+  # template are other repos, so it skips them.
+  bare-main:
+    name: test/* never merges into main
+    if: github.repository == 'QED-it/rust-fv-tool' && (github.base_ref || github.ref_name) == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fail a test/ branch or a bootstrapped targets.toml
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD_REF" == test/* ]]; then
+            echo "::error title=test/* never merges into main::$HEAD_REF is a template test: close this PR; the branch's push run is its CI"
+            exit 1
+          fi
+          if grep -q '^\[\[target\]\]' targets.toml; then
+            echo "::error title=test/* never merges into main::targets.toml has a target: a bootstrapped branch never merges into main"
+            exit 1
+          fi
+
   # The checks that need no toolchain, in seconds: none should wait behind the Lean build.
   static:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-
-      # The template's own main stays bare: a bootstrapped test/ branch never merges into it.
-      # Projects made from the template are other repos, so it skips them.
-      - name: Keep the template bare
-        if: github.repository == 'QED-it/rust-fv-tool' && (github.base_ref || github.ref_name) == 'main'
-        run: |
-          if grep -q '^\[\[target\]\]' targets.toml; then
-            echo "::error::targets.toml has a target: a bootstrapped branch never merges into main"
-            exit 1
-          fi
 
       # For lint's uvx. Exact tag: astral-sh stopped publishing floating major tags after v7.
       - uses: astral-sh/setup-uv@v10.1.0
