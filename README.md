@@ -35,21 +35,25 @@ changes.
 ## Pipeline
 
 ```
-   repos.lock + patches/pre/       the pinned source, with Rust rewrites
-              |
-   targets.toml                    named items in; std and dependencies opaque
-              |  charon
-             LLBC
-              |  aeneas
-              v
-   Types.lean, Funs.lean          {Types,Funs}External_Template.lean
-   the extracted model            the named holes: what the model calls but cannot see
-              |                                  |
-              |                   {Types,Funs}External.lean, hand-written:
-              |                   axiomatized, or a Lean definition
-              +-------------------+--------------+
-                                  |
-                       proofs about the model, kernel-checked
+                    repos.lock + patches/pre/   the pinned source, with Rust rewrites
+                                |
+                          targets.toml          named items in; std and dependencies opaque
+                                |  charon
+                              LLBC
+                                |  aeneas
+              +-----------------+-----------------+
+              v                                   v
+    Types.lean, Funs.lean        {Types,Funs}External_Template.lean
+     the extracted model           the named holes: what the model
+              |                         calls but cannot see
+              |                                   |
+              |                       {Types,Funs}External.lean
+              |                      hand-written: axiomatized,
+              |                         or a Lean definition
+              |                                   |
+              +-----------------+-----------------+
+                                v
+             proofs about the model, kernel-checked
 ```
 
 - **The boundary is chosen up front.** Extraction starts from named items (Charon's
