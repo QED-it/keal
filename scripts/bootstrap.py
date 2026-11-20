@@ -6,7 +6,7 @@ scripts/bootstrap.py: connect a Rust repo to this template, once, with one targe
 
 Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
 if missing, picks the target, names the Lean library, runs extract.py, then makes README.md and
-CLAUDE.md the project's: their template-only sections dropped, the README retitled.
+CLAUDE.md the project's: their tool-only sections dropped, the README retitled.
 
 The target, unless --target names one (taken as given): a free, non-generic, `unsafe`-free
 `pub fn` from the crate's src/, simplest signature and shortest body first. Up to 10 are
@@ -37,8 +37,8 @@ TRIALS = ROOT / "extractions/bootstrap"  # their work dir
 ROOT_LEAN = "-- The `{lib}` root; lakefile.toml says why it imports no `Model/` module.\n"
 README, CLAUDE_MD = ROOT / "README.md", ROOT / "CLAUDE.md"
 # As the first line under a `## ` heading of README.md or CLAUDE.md, marks the section as the
-# template's own: bootstrap drops it whole, whatever its heading or text.
-TEMPLATE_ONLY = re.compile(r"\s*<!--\s*template[ -]only\b", re.I)
+# tool's own: bootstrap drops it whole, whatever its heading or text.
+TOOL_ONLY = re.compile(r"\s*<!--\s*tool[ -]only\b", re.I)
 
 
 def camel(s: str) -> str:
@@ -223,7 +223,7 @@ def sections(text: str) -> list[str]:
 
 
 def own_docs(name: str, about: str):
-    """README.md and CLAUDE.md made the project's: TEMPLATE_ONLY sections dropped, the README's
+    """README.md and CLAUDE.md made the project's: TOOL_ONLY sections dropped, the README's
     title, whatever it says, replaced by one naming the source, and `about` closing its intro."""
     for doc in (README, CLAUDE_MD):
         if not doc.is_file():
@@ -231,15 +231,15 @@ def own_docs(name: str, about: str):
         kept, dropped = [], 0
         for s in sections(doc.read_text()):
             first = next((ln for ln in s.splitlines()[1:] if ln.strip()), "")
-            if s.startswith("## ") and TEMPLATE_ONLY.match(first):
+            if s.startswith("## ") and TOOL_ONLY.match(first):
                 dropped += 1
                 continue
-            if TEMPLATE_ONLY.search(s):
-                print(f"    {doc.name}: kept {s.splitlines()[0]!r}: its template-only "
+            if TOOL_ONLY.search(s):
+                print(f"    {doc.name}: kept {s.splitlines()[0]!r}: its tool-only "
                       f"marker is not the first line under the heading")
             kept.append(s)
         if not dropped:
-            print(f"    {doc.name}: no template-only section")
+            print(f"    {doc.name}: no tool-only section")
         if doc == README:
             # sections() puts the preamble, maybe empty, first: an untitled README's intro.
             h1 = next((i for i, s in enumerate(kept) if s.startswith("# ")), None)

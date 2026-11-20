@@ -7,7 +7,7 @@ inviting drift. Whatever falls outside Aeneas's supported subset is not silently
 surfaces as a named hole in a committed inventory, `docs/gap-report.md`.
 
 ## Formally verify a Rust repo of your choice
-<!-- template only: scripts/bootstrap.py drops this section -->
+<!-- tool only: scripts/bootstrap.py drops this section -->
 
 ```sh
 git clone -o tool https://github.com/QED-it/rust-fv-tool my-verification && cd my-verification
@@ -148,7 +148,7 @@ The bootstrap target is a smoke test: the simplest item that extracts clean. Fro
    `extract.py`.
 
 ## Developing the tool
-<!-- template only: scripts/bootstrap.py drops this section -->
+<!-- tool only: scripts/bootstrap.py drops this section -->
 
 `main` is the bare tool, with nothing to extract: its CI runs the static checks, builds the
 toolchain, fetches Mathlib and builds the Aeneas library, so the caches are warm for test

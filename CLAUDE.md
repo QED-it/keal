@@ -12,7 +12,7 @@ Plain ASCII punctuation in all prose and docs: `-` not an em dash, `->` not an a
 Never add a `Co-Authored-By` trailer or any Claude/AI attribution to commits or PRs.
 
 ## Testing
-<!-- template only: scripts/bootstrap.py drops this section -->
+<!-- tool only: scripts/bootstrap.py drops this section -->
 
 `main` is the bare template: never bootstrap it. Test with a clean bootstrap on a fresh,
 never-merged `test/<name>` branch, then clean up: README "Developing the tool".
