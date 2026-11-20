@@ -67,9 +67,13 @@ PRIMITIVE = {"bool", "char", "str", "mut", "f32", "f64",
              *(f"{s}{n}" for s in "ui" for n in ("8", "16", "32", "64", "128", "size"))}
 
 
+def blanked(path: Path) -> str:
+    return NOISE.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), path.read_text())
+
+
 def functions(path: Path) -> list[dict]:
-    """Each `fn` with a body in `path`: lines (attributes included), brace depth, text."""
-    code = NOISE.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), path.read_text())
+    """Each `fn` with a body in `path`: brace depth, text."""
+    code = blanked(path)
     fns = []
     for m in re.finditer(r"\bfn\s+(\w+)", code):
         depth, open_ = 0, None
@@ -86,11 +90,8 @@ def functions(path: Path) -> list[dict]:
                 end = b.end()
                 break
         start = max(code.rfind(c, 0, m.start()) for c in ";{}") + 1
-        start = re.compile(r"\s*").match(code, start).end()  # on the item's first line
         fns.append({
             "name": m[1],
-            "first": code.count("\n", 0, start) + 1,
-            "last": code.count("\n", 0, end) + 1,
             "depth": code.count("{", 0, start) - code.count("}", 0, start),
             "prefix": code[start:m.start()],
             "sig": code[m.start():open_.start()],
@@ -130,22 +131,21 @@ def candidates(crate: Path) -> list[str]:
 
 
 def unsafe_items(llbc: Path, ws: Path) -> list[str]:
-    """Crate functions Charon translated whose source contains `unsafe`, as file:line. Charon
+    """Crate functions Charon translated with `unsafe` in their span, as file:line. Charon
     names files relative to the cargo workspace root `ws`; one it cannot read counts as unsafe."""
     tc = json.loads(llbc.read_bytes())["translated"]
     files = {f["id"]: f["name"].get("Local") for f in tc["files"]}
-    extents, hits = {}, []  # file -> line spans of its unsafe fns
+    lines, hits = {}, []  # file -> its lines, blanked
     for d in filter(None, tc["fun_decls"]):
         if not d["item_meta"]["is_local"]:
             continue
         span = next(iter(d["item_meta"]["span"].values()))["data"]
-        name, line = files.get(span["file_id"]), span["beg"]["line"]
-        if name not in extents:
+        name, beg, end = files.get(span["file_id"]), span["beg"]["line"], span["end"]["line"]
+        if name not in lines:
             p = ws / name if name else None
-            extents[name] = ([(f["first"], f["last"]) for f in functions(p) if is_unsafe(f)]
-                             if p and p.is_file() else None)
-        if extents[name] is None or any(a <= line <= b for a, b in extents[name]):
-            hits.append(f"{name}:{line}")
+            lines[name] = blanked(p).splitlines() if p and p.is_file() else None
+        if lines[name] is None or UNSAFE.search("\n".join(lines[name][beg - 1:end])):
+            hits.append(f"{name}:{beg}")
     return hits
 
 
