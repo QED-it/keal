@@ -1,8 +1,9 @@
 name: Lean guardrails
 
 on:
-  # main is the bare template: static checks, the toolchain build, the Lean caches warmed. A test/
-  # branch is a bootstrapped project (README "Developing the template"): everything.
+  # main is the bare template: static checks, and the toolchain and Aeneas library builds, cached
+  # for test/ branches. A test/ branch is a bootstrapped project (README "Developing the
+  # template"): everything.
   push:
     branches: [main, 'test/**']
   pull_request:
@@ -38,20 +39,21 @@ jobs:
           echo "key=toolchain-${{ runner.os }}-${{ runner.arch }}-$hash" >> "$GITHUB_OUTPUT"
           if grep -q '^\[\[target\]\]' targets.toml; then echo "targets=true" >> "$GITHUB_OUTPUT"; fi
 
-      # The three binaries (~75MB), not their build trees (GBs) or ~/.rustup.
-      - name: Look up the translator binaries
+      # The three binaries (~75MB), not their build trees (GBs) or ~/.rustup. Looked up, not
+      # downloaded; saved when the job ends, on a miss.
+      - name: Cache the translator binaries
         id: cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache@v5
         with:
-          path: |
+          path: &translator-bins |
             vendor/charon/bin/charon
             vendor/charon/bin/charon-driver
             vendor/aeneas/bin/aeneas
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
 
-      # ~25m. opam is not on the runner image; rustup and GNU make are. `charon` runs
-      # charon-driver as a sibling of its own path, and pulls its pinned nightly itself.
+      # opam is not on the runner image; rustup and GNU make are. `charon` runs charon-driver as
+      # a sibling of its own path, and pulls its pinned nightly itself.
       - name: Build Charon and Aeneas
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -59,62 +61,38 @@ jobs:
           opam init --bare --disable-sandboxing -y
           ./scripts/setup.sh toolchain
 
-      - name: Save the translator binaries
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: |
-            vendor/charon/bin/charon
-            vendor/charon/bin/charon-driver
-            vendor/aeneas/bin/aeneas
-          key: ${{ steps.key.outputs.key }}
-
-  # Mathlib and the Aeneas Lean library: no target or binaries needed, so beside the toolchain
-  # build. The bare template's whole Lean CI; its caches start every test/ branch warm.
+  # The Aeneas Lean library, built on a cache miss: no target or binaries needed, so beside the
+  # toolchain build. Mathlib's oleans come from its own cache server, never GitHub's cache.
   lean-deps:
     runs-on: ubuntu-latest
-    timeout-minutes: 90     # cold: ~30m, then cached
+    timeout-minutes: 90     # cold: ~30m
     outputs:
-      lake-key: ${{ steps.keys.outputs.lake }}
-      aeneas-key: ${{ steps.keys.outputs.aeneas }}
+      key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v5
 
-      # aeneas is the lake path dep. fetch.sh repos applies patches/pre/, so a patch broken by
-      # upstream fails here.
+      # aeneas is the lake path dep. Applies patches/pre/, so a patch broken by upstream fails
+      # here.
       - name: Fetch pinned sources
         run: ./scripts/fetch.sh repos
 
-      # lake: .lake/packages, by the Mathlib modules imported, the Aeneas backend's included.
-      # aeneas: its build under vendor/, outside .lake/packages; an exact key on the pin.
-      - name: Cache keys
-        id: keys
+      # By the aeneas pin, not all of repos.lock: bootstrap appends the source repo to it.
+      - name: Aeneas build cache key
+        id: key
         run: |
-          modules="$(./scripts/fetch.sh mathlib --list)"
-          printf '%s\n' "$modules"
-          imports="$(printf '%s\n' "$modules" | sha256sum | cut -d ' ' -f 1)"
           sha="$(awk '$1 == "aeneas" { print $3 }' repos.lock)"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "error: no aeneas pin in repos.lock" >&2; exit 1; }
-          os="${{ runner.os }}-${{ runner.arch }}"
-          echo "lake=lake-deps-$os-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'repos.lock') }}-$imports" >> "$GITHUB_OUTPUT"
-          echo "aeneas=aeneas-build-$os-$sha-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}" >> "$GITHUB_OUTPUT"
+          hash="${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}"
+          echo "key=aeneas-build-${{ runner.os }}-${{ runner.arch }}-$sha-$hash" >> "$GITHUB_OUTPUT"
 
-      # A partial hit off restore-keys leaves cache-hit false, so the fetch below tops
-      # the restored packages up with whatever the current module list adds.
-      - name: Restore Lean dependency cache
-        id: lake-deps-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: .lake/packages
-          key: ${{ steps.keys.outputs.lake }}
-          restore-keys: lake-deps-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Restore Aeneas build cache
-        id: aeneas-cache
-        uses: actions/cache/restore@v5
+      # Under vendor/, not .lake/packages. Looked up and saved as the binaries are.
+      - name: Cache the Aeneas build
+        id: cache
+        uses: actions/cache@v5
         with:
           path: vendor/aeneas/backends/lean/.lake
-          key: ${{ steps.keys.outputs.aeneas }}
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
 
       - &setup-lean
         name: Set up Lean environment
@@ -129,26 +107,11 @@ jobs:
           use-github-cache: false           # its key is read from the repo root
           check-reservoir-eligibility: false # a private repo is never eligible, and it exits 1
 
-      - name: Fetch Mathlib build cache
-        if: steps.lake-deps-cache.outputs.cache-hit != 'true'
-        run: ./scripts/fetch.sh mathlib
-
       - name: Build the Aeneas library
-        run: lake build aeneas/Aeneas
-
-      - name: Save Lean dependency cache
-        if: steps.lake-deps-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: .lake/packages
-          key: ${{ steps.keys.outputs.lake }}
-
-      - name: Save Aeneas build cache
-        if: steps.aeneas-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: vendor/aeneas/backends/lean/.lake
-          key: ${{ steps.keys.outputs.aeneas }}
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          ./scripts/fetch.sh mathlib
+          lake build aeneas/Aeneas
 
   # The extraction and the proofs: a bootstrapped project only.
   lean:
@@ -159,24 +122,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The source repo is the extraction input; aeneas the lake path dep.
       - name: Fetch pinned sources
         run: ./scripts/fetch.sh repos
 
-      # Where the build leaves them - after the fetch, which recreates vendor/.
+      # After the fetch, which creates vendor/.
       - name: Restore the translator binaries
         uses: actions/cache/restore@v5
         with:
-          path: |
-            vendor/charon/bin/charon
-            vendor/charon/bin/charon-driver
-            vendor/aeneas/bin/aeneas
+          path: *translator-bins
           key: ${{ needs.toolchain.outputs.key }}
           fail-on-cache-miss: true
 
-      # The fills import the extracted model, so `lake build` needs it. Writes
-      # docs/gap-report.md; the work dir is extractions/ (gitignored), where the diagnostics
-      # upload below looks.
+      # `lake build` needs the extracted model: the fills import it. The work dir is
+      # extractions/ (gitignored), where the diagnostics upload below looks.
       - name: Extract every target
         run: python3 scripts/extract.py
 
@@ -184,32 +142,26 @@ jobs:
       - name: Check the committed extraction is current
         run: python3 scripts/ci_checks.py extraction
 
-      # What lean-deps left, by its exact keys.
-      - name: Restore Lean dependency cache
-        uses: actions/cache/restore@v5
-        with:
-          path: .lake/packages
-          key: ${{ needs.lean-deps.outputs.lake-key }}
-          fail-on-cache-miss: true
-
-      - name: Restore Aeneas build cache
+      - name: Restore the Aeneas build
         uses: actions/cache/restore@v5
         with:
           path: vendor/aeneas/backends/lean/.lake
-          key: ${{ needs.lean-deps.outputs.aeneas-key }}
+          key: ${{ needs.lean-deps.outputs.key }}
           fail-on-cache-miss: true
 
       - *setup-lean
 
+      - name: Fetch Mathlib build cache
+        run: ./scripts/fetch.sh mathlib
+
       - name: Build proof package
         run: lake build
 
-      # Each test under tests/difftest/ against the source. Needs an extraction.
       - name: Differential tests
         run: python3 scripts/ci_checks.py difftest
 
-      # On failure only: the emitted Lean, the Charon and Aeneas logs (files, not stdout)
-      # and the gap report. No .llbc (regenerable IR) or oleans.
+      # The emitted Lean, the Charon and Aeneas logs (files, not stdout) and the gap report. No
+      # .llbc (regenerable IR) or oleans.
       - name: Upload extraction diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
@@ -230,10 +182,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # --dry-run returns before it looks for vendor/ or the binaries.
-      - name: Validate targets.toml
-        run: python3 scripts/ci_checks.py targets
-
       # The template's own main stays bare: a bootstrapped test/ branch never merges into it.
       # Projects made from the template are other repos, so it skips them.
       - name: Keep the template bare
@@ -244,12 +192,8 @@ jobs:
             exit 1
           fi
 
-      - name: Check native_decide guardrail
-        run: python3 scripts/ci_checks.py native-decide
-
-      # Exact tag: astral-sh stopped publishing floating major tags after v7.
+      # For lint's uvx. Exact tag: astral-sh stopped publishing floating major tags after v7.
       - uses: astral-sh/setup-uv@v10.1.0
 
-      # Rules, line length, target version and the ruff version itself come from ruff.toml.
-      - name: Lint Python scripts
-        run: python3 scripts/ci_checks.py lint
+      - name: Static checks
+        run: python3 scripts/ci_checks.py targets native-decide lint

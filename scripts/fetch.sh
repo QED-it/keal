@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Usage: fetch.sh repos | mathlib [--list]
+# Usage: fetch.sh repos | mathlib
 #   repos ..... vendor/: the repos.lock commits, shallow, with patches/pre/<name>/ applied. Clones
 #               only a missing checkout (one off its pin would lose its builds to a re-clone) and
 #               resets the rest, dropping edits to tracked files.
-#   mathlib ... the Mathlib oleans our sources and the Aeneas backend import; --list prints them
+#   mathlib ... the Mathlib oleans our sources and the Aeneas backend import
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENDOR="$ROOT/vendor"
 AENEAS_LEAN="$VENDOR/aeneas/backends/lean"
 
-usage() { echo "usage: $0 repos | mathlib [--list]" >&2; exit 2; }
+usage() { echo "usage: $0 repos | mathlib" >&2; exit 2; }
 
 # The reset drops the last run's patches but keeps untracked builds. `git apply` is
 # all-or-nothing; --index stages new files too, so `git reset --hard` undoes every patch.
@@ -79,23 +79,17 @@ fetch_mathlib() {
     exit 1
   fi
 
-  case "${1:-}" in
-    --list) list_mathlib_imports ;;
-    "")
-      modules=()
-      while IFS= read -r m; do modules+=("$m"); done < <(list_mathlib_imports)
-      # With no modules, `cache get` would fetch all of Mathlib.
-      [ "${#modules[@]}" -gt 0 ] || { echo "error: no Mathlib imports found" >&2; exit 1; }
-      echo "Fetching Mathlib cache for:"
-      printf '  %s\n' "${modules[@]}"
-      (cd "$ROOT" && lake exe cache get "${modules[@]}")
-      ;;
-    *) usage ;;
-  esac
+  modules=()
+  while IFS= read -r m; do modules+=("$m"); done < <(list_mathlib_imports)
+  # With no modules, `cache get` would fetch all of Mathlib.
+  [ "${#modules[@]}" -gt 0 ] || { echo "error: no Mathlib imports found" >&2; exit 1; }
+  echo "Fetching Mathlib cache for:"
+  printf '  %s\n' "${modules[@]}"
+  (cd "$ROOT" && lake exe cache get "${modules[@]}")
 }
 
 case "${1:-}" in
   repos) shift; fetch_repos "$@" ;;
-  mathlib) shift; fetch_mathlib "$@" ;;
+  mathlib) shift; [ "$#" = 0 ] || usage; fetch_mathlib ;;
   *) usage ;;
 esac
