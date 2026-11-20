@@ -1,8 +1,8 @@
 name: Lean guardrails
 
 on:
-  # main is the bare template: the toolchain build and static checks. A test/ branch is template
-  # work bootstrapped as a project (README "Developing the template"), so it runs everything.
+  # main is the bare template: static checks, the toolchain build, the Lean caches warmed. A test/
+  # branch is a bootstrapped project (README "Developing the template"): everything.
   push:
     branches: [main, 'test/**']
   pull_request:
@@ -69,9 +69,10 @@ jobs:
             vendor/aeneas/bin/aeneas
           key: ${{ steps.key.outputs.key }}
 
+  # On the bare template (no target), only the steps that need none: the Mathlib fetch and the
+  # Aeneas library build, which leave warm caches for the test/ branches.
   lean:
     needs: toolchain
-    if: needs.toolchain.outputs.targets == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90     # cold: ~30m Mathlib, then cached
     steps:
@@ -84,6 +85,7 @@ jobs:
 
       # Where the build leaves them - after the fetch, which recreates vendor/.
       - name: Restore the translator binaries
+        if: needs.toolchain.outputs.targets == 'true'
         uses: actions/cache/restore@v5
         with:
           path: |
@@ -97,10 +99,12 @@ jobs:
       # fetch, so a broken extraction fails fast. Writes docs/gap-report.md; the work dir is
       # extractions/ (gitignored), where the diagnostics upload below looks.
       - name: Extract every target
+        if: needs.toolchain.outputs.targets == 'true'
         run: python3 scripts/extract.py
 
       # libs/ and the gap report must be what the pinned toolchain emits.
       - name: Check the committed extraction is current
+        if: needs.toolchain.outputs.targets == 'true'
         run: python3 scripts/ci_checks.py extraction
 
       # After the fetch: the module list covers the Aeneas backend under vendor/ too.
@@ -153,7 +157,12 @@ jobs:
         if: steps.lake-deps-cache.outputs.cache-hit != 'true'
         run: ./scripts/fetch.sh mathlib
 
+      # The slow part of a cold build, and the bare template's whole one.
+      - name: Build the Aeneas library
+        run: lake build aeneas/Aeneas
+
       - name: Build proof package
+        if: needs.toolchain.outputs.targets == 'true'
         run: lake build
 
       # Before the guardrail below, so a rejected PR still leaves the cache populated.
@@ -173,6 +182,7 @@ jobs:
 
       # Each test under tests/difftest/ against the source. Needs an extraction.
       - name: Differential tests
+        if: needs.toolchain.outputs.targets == 'true'
         run: python3 scripts/ci_checks.py difftest
 
       # On failure only: the emitted Lean, the Charon and Aeneas logs (files, not stdout)
@@ -200,6 +210,16 @@ jobs:
       # --dry-run returns before it looks for vendor/ or the binaries.
       - name: Validate targets.toml
         run: python3 scripts/ci_checks.py targets
+
+      # The template's own main stays bare: a bootstrapped test/ branch never merges into it.
+      # Projects made from the template are other repos, so it skips them.
+      - name: Keep the template bare
+        if: github.repository == 'QED-it/rust-fv-tool' && (github.base_ref || github.ref_name) == 'main'
+        run: |
+          if grep -q '^\[\[target\]\]' targets.toml; then
+            echo "::error::targets.toml has a target: a bootstrapped branch never merges into main"
+            exit 1
+          fi
 
       - name: Check native_decide guardrail
         run: python3 scripts/ci_checks.py native-decide

@@ -13,6 +13,8 @@ git clone -o template https://github.com/QED-it/rust-fv-tool my-verification && 
 git remote set-url --push template no-push           # pull template updates, never push there
 scripts/bootstrap.py https://github.com/OWNER/REPO   # or OWNER/REPO; --help for the options
 scripts/setup.sh lean                                # Mathlib cache, lake build
+git add -A && git commit -m "Bootstrap OWNER/REPO"
+git remote add origin <project repo> && git push -u origin main
 ```
 
 `bootstrap.py` runs once (prerequisites below). It:
@@ -27,9 +29,8 @@ scripts/setup.sh lean                                # Mathlib cache, lake build
 4. Names the Lean library after the crate (`ed25519-compact` -> `Ed25519Compact`, or `--lib`),
    writes `targets.toml` and `libs/<Lib>.lean`, then runs `extract.py`.
 
-Then commit, add the project's own repo as `origin` and `git push -u origin main` (until then
-`main` tracks the template's). More targets go in `targets.toml` by hand. `git pull template
-main` merges later template changes.
+More targets go in `targets.toml` by hand. `git pull template main` merges later template
+changes.
 
 ## Pipeline
 
@@ -129,23 +130,30 @@ code are the post-patches and one linter option (`sync_dest` in `scripts/extract
 CI (`.github/workflows/lean.yml`) builds Charon + Aeneas, extracts every target and runs
 `lake build`. Its checks live in `scripts/ci_checks.py`, which runs the same way locally:
 `targets.toml`, `libs/` and the gap report against a fresh extraction, the `native_decide` ban,
-ruff and the difftests. Before bootstrap (the template itself) there is nothing to extract, and
-CI runs only the toolchain build and the static checks.
+ruff and the difftests. Before bootstrap (the template itself) there is nothing to extract: CI
+runs the static checks, builds the toolchain, fetches Mathlib and builds the Aeneas library, so
+the caches are warm for test branches.
 
 ## Developing the template
 
-Template changes go to `main`. Test them as a project on a branch that is never merged, e.g.
-`test/<topic>`, in the same working copy: `vendor/` and `.lake/` are unversioned, so the
-toolchain and Mathlib are built once for every branch.
+`main` is the bare template. Test a change with a clean bootstrap on a fresh `test/<name>`
+branch, never merged: CI fails a bootstrapped branch into `main`. `vendor/` and `.lake/` are
+unversioned and survive branch switches, so the toolchain and Mathlib are built once.
 
 ```sh
 scripts/setup.sh toolchain                          # once
-git switch -c test/<topic>                          # off the branch under test
-scripts/bootstrap.py jedisct1/rust-ed25519-compact  # known to work, or any repo
+git switch -c test/<name> main                      # or off the branch under test
+scripts/bootstrap.py OWNER/REPO                     # jedisct1/rust-ed25519-compact works
 scripts/setup.sh lean
-git add -A && git commit -m "Bootstrap the fixture" # so a branch switch takes it along
+git add -A && git commit -m "Bootstrap OWNER/REPO"
+git push -u origin test/<name>                      # full CI, from main's warm caches
 ```
 
-Back on a template branch, `git clean -fdx libs extractions` drops what the switch leaves: the
-gitignored model and work files. A pushed `test/` branch runs the full CI, as a project's,
-with the toolchain binaries `main`'s CI cached.
+Template fixes go on their own branch off `main`, never on the test branch. To clean up:
+
+```sh
+git switch -f main && git branch -D test/<name>     # -f drops an uncommitted bootstrap
+git clean -fdx libs extractions docs patches        # what bootstrap left untracked or ignored
+rm -rf vendor/<repo>                                # the source and its cargo build
+git push origin --delete test/<name>                # if pushed
+```

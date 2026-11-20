@@ -13,8 +13,8 @@ Never add a `Co-Authored-By` trailer or any Claude/AI attribution to commits or 
 
 ## Testing
 
-`main` is the bare template. Test changes as a project on a never-merged `test/<topic>` branch,
-never by bootstrapping `main`: README "Developing the template".
+`main` is the bare template: never bootstrap it. Test with a clean bootstrap on a fresh,
+never-merged `test/<name>` branch, then clean up: README "Developing the template".
 
 ## Scripts
 
