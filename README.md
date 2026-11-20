@@ -133,15 +133,19 @@ ruff and the difftests.
 
 ## After bootstrap
 
-The bootstrap target is a smoke test: the simplest item that extracts clean. Add the items to
-verify to `targets.toml`, their dependency crates opaque (`opaque_extra = ["<crate>::_"]`), and
-iterate with `extract.py --only`. A target the gap report does not call `clean` is closed by a
-patch, pre (Rust) preferred over post (Lean): the `extract-gap` skill (`.agent/skills/`). The
-`*External.lean` fills start as the templates' axioms: replace each with a Lean definition where
-possible (`extract-post`), or it stays trusted. Proofs go in `libs/<Lib>/` beside `Model/`, each
-listed as a `proves` entry of its target; a difftest in `tests/difftest/` checks a fill or the
-model against the Rust on the same inputs. Run `scripts/ci_checks.py` before each push. To bump
-the source: its new commit in `repos.lock`, `rm -rf vendor/<repo>`, then `extract.py`.
+The bootstrap target is a smoke test: the simplest item that extracts clean. From there:
+
+1. Add the items to verify to `targets.toml`, their dependency crates opaque
+   (`opaque_extra = ["<crate>::_"]`), and iterate with `extract.py --only`.
+2. Close each target the gap report does not call `clean` with a patch, pre (Rust) preferred
+   over post (Lean): the `extract-gap` skill (`.agent/skills/`).
+3. Replace the template axioms in the `*External.lean` fills with Lean definitions where
+   possible (`extract-post`); the rest stay trusted.
+4. Write proofs in `libs/<Lib>/` beside `Model/`, each listed as a `proves` entry of its target.
+5. Add difftests in `tests/difftest/`: a fill or the model against the Rust on the same inputs.
+6. Run `scripts/ci_checks.py` before each push.
+7. To bump the source: its new commit in `repos.lock`, `rm -rf vendor/<repo>`, then
+   `extract.py`.
 
 ## Developing the template
 <!-- template only: scripts/bootstrap.py drops this section -->
