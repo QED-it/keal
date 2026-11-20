@@ -6,7 +6,7 @@ Every input is pinned, so re-running it on a new commit re-derives the model ins
 inviting drift. Whatever falls outside Aeneas's supported subset is not silently lost: it
 surfaces as a named hole in a committed inventory, `docs/gap-report.md`.
 
-## Start a project
+## Formally verify a Rust repo of your choice
 <!-- template only: scripts/bootstrap.py drops this section -->
 
 ```sh
