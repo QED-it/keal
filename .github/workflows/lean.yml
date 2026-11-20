@@ -1,8 +1,10 @@
 name: Lean guardrails
 
 on:
+  # main is the bare template: the toolchain build and static checks. A test/ branch is template
+  # work bootstrapped as a project (README "Developing the template"), so it runs everything.
   push:
-    branches: [master]
+    branches: [main, 'test/**']
   pull_request:
   workflow_dispatch:
 
