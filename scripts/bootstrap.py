@@ -7,10 +7,10 @@ scripts/bootstrap.py: connect a Rust repo to this template, once, with one targe
 Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
 if missing, picks the target, names the Lean library, then runs extract.py.
 
-The target: a free, non-generic, `unsafe`-free `pub fn` from the crate's src/, simplest
-signature and shortest body first, or only the one --target names. Up to 10 are extracted in
-turn until one is clean with no `unsafe` in any crate function Charon translated; the first with
-no axioms (no external dependency) wins, else the one with fewest.
+The target, unless --target names one (taken as given): a free, non-generic, `unsafe`-free
+`pub fn` from the crate's src/, simplest signature and shortest body first. Up to 10 are
+extracted in turn until one is clean with no `unsafe` in any crate function Charon translated;
+the first with no axioms (no external dependency) wins, else the one with fewest.
 """
 
 import argparse
@@ -267,16 +267,19 @@ def main() -> int:
     def write(target: str, path: str):
         TARGETS.write_text(head + f'\n[[target]]\nname = "{target}"\nstart_from = ["{path}"]\n')
 
-    paths = [args.target] if args.target else candidates(crate)
-    print(f"==> try {args.target}" if args.target
-          else f"==> pick a target: {len(paths)} candidate(s), up to {TRIES} tried")
-    best = try_targets(paths, write, ws)
-    if not best:
-        TARGETS.write_text(template)
-        sys.exit(f"no candidate extracted clean and unsafe-free: pass "
-                 f"{'another ' if args.target else ''}--target "
-                 f"(logs in {TRIALS.relative_to(ROOT)}/)")
-    _, target, path = best
+    if args.target:
+        target, path = camel(args.target.rsplit("::", 1)[-1]), args.target
+        if not extract.MODULE_NAME.fullmatch(target):
+            sys.exit(f"--target: {target!r} is not a Lean module name, [A-Z][A-Za-z0-9]*")
+    else:
+        paths = candidates(crate)
+        print(f"==> pick a target: {len(paths)} candidate(s), up to {TRIES} tried")
+        best = try_targets(paths, write, ws)
+        if not best:
+            TARGETS.write_text(template)
+            sys.exit(f"no candidate extracted clean and unsafe-free: pass --target "
+                     f"(logs in {TRIALS.relative_to(ROOT)}/)")
+        _, target, path = best
     write(target, path)
 
     print(f"==> library {lib}, target {target} = {path}")
@@ -286,6 +289,9 @@ def main() -> int:
     run(sys.executable, ROOT / "scripts/extract.py", stdout=None)
     # The templates' axioms as the first fills, so `lake build` runs.
     model = ROOT / "libs" / lib / "Model" / target
+    if not model.is_dir():  # not synced: a hard blocker
+        TARGETS.write_text(template)
+        sys.exit(f"{path}: no model, see {gap_report.REPORT}: pass another --target")
     for tpl in model.glob("*External_Template.lean"):
         fill = model / tpl.name.replace("_Template", "")
         if not fill.exists():
