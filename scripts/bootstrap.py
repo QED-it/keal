@@ -267,31 +267,35 @@ def main() -> int:
     def write(target: str, path: str):
         TARGETS.write_text(head + f'\n[[target]]\nname = "{target}"\nstart_from = ["{path}"]\n')
 
-    if args.target:
-        target, path = camel(args.target.rsplit("::", 1)[-1]), args.target
-        if not extract.MODULE_NAME.fullmatch(target):
-            sys.exit(f"--target: {target!r} is not a Lean module name, [A-Z][A-Za-z0-9]*")
-    else:
-        paths = candidates(crate)
-        print(f"==> pick a target: {len(paths)} candidate(s), up to {TRIES} tried")
-        best = try_targets(paths, write, ws)
-        if not best:
-            TARGETS.write_text(template)
-            sys.exit(f"no candidate extracted clean and unsafe-free: pass --target "
-                     f"(logs in {TRIALS.relative_to(ROOT)}/)")
-        _, target, path = best
-    write(target, path)
+    # Until a model is in, any exit, Ctrl-C included, restores targets.toml: a rerun would
+    # take a target there for a finished bootstrap.
+    try:
+        if args.target:
+            target, path = camel(args.target.rsplit("::", 1)[-1]), args.target
+            if not extract.MODULE_NAME.fullmatch(target):
+                sys.exit(f"--target: {target!r} is not a Lean module name, [A-Z][A-Za-z0-9]*")
+        else:
+            paths = candidates(crate)
+            print(f"==> pick a target: {len(paths)} candidate(s), up to {TRIES} tried")
+            best = try_targets(paths, write, ws)
+            if not best:
+                sys.exit(f"no candidate extracted clean and unsafe-free: pass --target "
+                         f"(logs in {TRIALS.relative_to(ROOT)}/)")
+            _, target, path = best
+        write(target, path)
 
-    print(f"==> library {lib}, target {target} = {path}")
-    LAKEFILE.write_text(LAKEFILE.read_text().replace(f'"{gap_report.LIB}', f'"{lib}'))
-    (ROOT / "libs").mkdir(exist_ok=True)
-    (ROOT / "libs" / f"{lib}.lean").write_text(ROOT_LEAN.format(lib=lib))
-    run(sys.executable, ROOT / "scripts/extract.py", stdout=None)
-    # The templates' axioms as the first fills, so `lake build` runs.
-    model = ROOT / "libs" / lib / "Model" / target
-    if not model.is_dir():  # not synced: a hard blocker
+        print(f"==> library {lib}, target {target} = {path}")
+        LAKEFILE.write_text(LAKEFILE.read_text().replace(f'"{gap_report.LIB}', f'"{lib}'))
+        (ROOT / "libs").mkdir(exist_ok=True)
+        (ROOT / "libs" / f"{lib}.lean").write_text(ROOT_LEAN.format(lib=lib))
+        run(sys.executable, ROOT / "scripts/extract.py", stdout=None)
+        model = ROOT / "libs" / lib / "Model" / target
+        if not model.is_dir():  # not synced: a hard blocker
+            sys.exit(f"{path}: no model, see {gap_report.REPORT}: pass another --target")
+    except BaseException:
         TARGETS.write_text(template)
-        sys.exit(f"{path}: no model, see {gap_report.REPORT}: pass another --target")
+        raise
+    # The templates' axioms as the first fills, so `lake build` runs.
     for tpl in model.glob("*External_Template.lean"):
         fill = model / tpl.name.replace("_Template", "")
         if not fill.exists():
