@@ -165,16 +165,15 @@ def resolve(url: str, ref: str) -> str:
 
 
 def pin_lockfile(name: str, repo: Path, crate: Path) -> Path:
-    """`cargo --locked` needs a Cargo.lock: a source without one gets it as a pre-patch. Returns
-    the cargo workspace root."""
+    """`cargo --locked` needs a Cargo.lock: a source that does not track one gets it as a
+    pre-patch. Returns the cargo workspace root."""
     manifest = run("cargo", "locate-project", "--workspace", "--message-format", "plain",
                    cwd=crate)
     ws = Path(manifest.strip()).parent
-    lock = ws / "Cargo.lock"
-    if lock.exists():
+    rel = (ws / "Cargo.lock").resolve().relative_to(repo.resolve()).as_posix()
+    if run("git", "-C", repo, "ls-files", "--", rel):  # tracked, or staged by a pre-patch
         return ws
-    run("cargo", "generate-lockfile", cwd=crate)
-    rel = lock.resolve().relative_to(repo.resolve()).as_posix()
+    run("cargo", "generate-lockfile", cwd=crate)  # replaces an untracked leftover
     run("git", "-C", repo, "add", "-f", rel)
     patch = ROOT / extract.PRE_PATCH_DIR / name / "00-cargo-lock.patch"
     patch.parent.mkdir(parents=True, exist_ok=True)
