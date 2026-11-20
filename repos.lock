@@ -5,3 +5,4 @@ aeneas              https://github.com/AeneasVerif/aeneas                c2d2343
 charon              https://github.com/AeneasVerif/charon                a58d159210b3a36fedeaba4437bda896a8b12f0d
 
 # source under verification: scripts/bootstrap.py appends it; targets.toml selects the items
+rust-ed25519-compact https://github.com/jedisct1/rust-ed25519-compact     06b22ad41a0458ec12c1a29305d6f686ea3a2a4d
