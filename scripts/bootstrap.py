@@ -53,16 +53,26 @@ def run(*cmd, **kw) -> str | None:
 
 # --- the Rust source, as text ---------------------------------------------
 
-# Comments and string/char literals: blanked, newlines kept, so only code is scanned.
-NOISE = re.compile(r"""//[^\n]*|/\*.*?\*/|r(#*)".*?"\1"""
+# Comments and string/char literals: blanked, newlines kept, so only code is scanned. A block
+# comment is matched by its opening only: they nest, so blanked() finds the end.
+NOISE = re.compile(r"""//[^\n]*|/\*|r(#*)".*?"\1"""
                    r"""|b?"(?:\\.|[^"\\])*"|b?'(?:\\.[^']*|[^'\\])'""", re.S)
+BLOCK = re.compile(r"/\*|\*/")
 UNSAFE = re.compile(r"\bunsafe\b")
 PRIMITIVE = {"bool", "char", "str", "mut", "f32", "f64",
              *(f"{s}{n}" for s in "ui" for n in ("8", "16", "32", "64", "128", "size"))}
 
 
 def blanked(path: Path) -> str:
-    return NOISE.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), path.read_text())
+    text, out, i = path.read_text(), [], 0
+    while m := NOISE.search(text, i):
+        end, depth = m.end(), int(m[0] == "/*")
+        while depth and (b := BLOCK.search(text, end)):
+            end, depth = b.end(), depth + (1 if b[0] == "/*" else -1)
+        end = len(text) if depth else end  # unterminated
+        out += [text[i:m.start()], re.sub(r"[^\n]", " ", text[m.start():end])]
+        i = end
+    return "".join(out) + text[i:]
 
 
 def functions(path: Path) -> list[dict]:
