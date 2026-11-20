@@ -7,10 +7,10 @@ scripts/bootstrap.py: connect a Rust repo to this template, once, with one targe
 Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
 if missing, picks the target, names the Lean library, then runs extract.py.
 
-The target, unless --target names one: a free, non-generic, `unsafe`-free `pub fn` from the
-crate's src/, simplest signature and shortest body first. Each candidate is extracted until one
-is clean with no `unsafe` in any crate function Charon translated; the first with no axioms (no
-external dependency) wins, else the one with fewest.
+The target: a free, non-generic, `unsafe`-free `pub fn` from the crate's src/, simplest
+signature and shortest body first, or only the one --target names. Up to 10 are extracted in
+turn until one is clean with no `unsafe` in any crate function Charon translated; the first with
+no axioms (no external dependency) wins, else the one with fewest.
 """
 
 import argparse
@@ -46,7 +46,7 @@ def camel(s: str) -> str:
     return "".join(w[:1].upper() + w[1:] for w in re.split(r"[-_]+", s))
 
 
-def run(*cmd, **kw) -> str:
+def run(*cmd, **kw) -> str | None:
     """Run `cmd` with the tools' environment: its stdout, unless passed through. Exits if it
     fails."""
     cmd = [str(c) for c in cmd]
@@ -61,7 +61,7 @@ def run(*cmd, **kw) -> str:
 
 # Comments and string/char literals: blanked, newlines kept, so only code is scanned.
 NOISE = re.compile(r"""//[^\n]*|/\*.*?\*/|r(#*)".*?"\1"""
-                   r"""|b?"(?:\\.|[^"\\])*"|b?'(?:\\[^']*|[^'\\])'""", re.S)
+                   r"""|b?"(?:\\.|[^"\\])*"|b?'(?:\\.[^']*|[^'\\])'""", re.S)
 UNSAFE = re.compile(r"\bunsafe\b")
 PRIMITIVE = {"bool", "char", "str", "mut", "f32", "f64",
              *(f"{s}{n}" for s in "ui" for n in ("8", "16", "32", "64", "128", "size"))}
@@ -86,6 +86,7 @@ def functions(path: Path) -> list[dict]:
                 end = b.end()
                 break
         start = max(code.rfind(c, 0, m.start()) for c in ";{}") + 1
+        start = re.compile(r"\s*").match(code, start).end()  # on the item's first line
         fns.append({
             "name": m[1],
             "first": code.count("\n", 0, start) + 1,
@@ -128,9 +129,9 @@ def candidates(crate: Path) -> list[str]:
     return [p for _, p in sorted(ranked)]
 
 
-def unsafe_items(llbc: Path, repo: Path) -> list[str]:
-    """Crate functions Charon translated whose source contains `unsafe`, as file:line. A source
-    file it cannot read counts as unsafe."""
+def unsafe_items(llbc: Path, ws: Path) -> list[str]:
+    """Crate functions Charon translated whose source contains `unsafe`, as file:line. Charon
+    names files relative to the cargo workspace root `ws`; one it cannot read counts as unsafe."""
     tc = json.loads(llbc.read_bytes())["translated"]
     files = {f["id"]: f["name"].get("Local") for f in tc["files"]}
     extents, hits = {}, []  # file -> line spans of its unsafe fns
@@ -140,7 +141,7 @@ def unsafe_items(llbc: Path, repo: Path) -> list[str]:
         span = next(iter(d["item_meta"]["span"].values()))["data"]
         name, line = files.get(span["file_id"]), span["beg"]["line"]
         if name not in extents:
-            p = repo / name if name else None
+            p = ws / name if name else None
             extents[name] = ([(f["first"], f["last"]) for f in functions(p) if is_unsafe(f)]
                              if p and p.is_file() else None)
         if extents[name] is None or any(a <= line <= b for a, b in extents[name]):
@@ -162,12 +163,15 @@ def resolve(url: str, ref: str) -> str:
     return shas[0]
 
 
-def pin_lockfile(name: str, repo: Path, crate: Path):
-    """`cargo --locked` needs a Cargo.lock: a source without one gets it as a pre-patch."""
-    ws = run("cargo", "locate-project", "--workspace", "--message-format", "plain", cwd=crate)
-    lock = Path(ws.strip()).parent / "Cargo.lock"
+def pin_lockfile(name: str, repo: Path, crate: Path) -> Path:
+    """`cargo --locked` needs a Cargo.lock: a source without one gets it as a pre-patch. Returns
+    the cargo workspace root."""
+    manifest = run("cargo", "locate-project", "--workspace", "--message-format", "plain",
+                   cwd=crate)
+    ws = Path(manifest.strip()).parent
+    lock = ws / "Cargo.lock"
     if lock.exists():
-        return
+        return ws
     run("cargo", "generate-lockfile", cwd=crate)
     rel = lock.resolve().relative_to(repo.resolve()).as_posix()
     run("git", "-C", repo, "add", "-f", rel)
@@ -179,9 +183,10 @@ def pin_lockfile(name: str, repo: Path, crate: Path):
     patch.write_text(f"Gap: the missing Cargo.lock, which `cargo --locked` needs (bootstrap.py, "
                      f"{date.today()})\n\n{diff}")
     run(ROOT / "scripts/fetch.sh", "repos", stdout=None)  # applies it, as every later run will
+    return ws
 
 
-def try_targets(paths: list[str], write, repo: Path):
+def try_targets(paths: list[str], write, ws: Path):
     """Extract candidates until one is clean, `unsafe`-free and axiom-free: (axioms, name, path)
     of the best, or None."""
     TRIALS.mkdir(parents=True, exist_ok=True)
@@ -195,7 +200,7 @@ def try_targets(paths: list[str], write, repo: Path):
         t["run"], _ = extract.extract_one(t, TRIALS, [str(extract.AENEAS)], env)
         rec = gap_report.scan_target(TRIALS, t)
         clean = rec["verdict"] == gap_report.Verdict.CLEAN
-        unsafe = unsafe_items(TRIALS / f"{name}.llbc", repo) if clean else []
+        unsafe = unsafe_items(TRIALS / f"{name}.llbc", ws) if clean else []
         print(f"    {path}: {rec['verdict']}, {len(rec['axioms'])} axiom(s)"
               + (f", unsafe at {', '.join(unsafe)}" if unsafe else ""))
         if clean and not unsafe and (best is None or len(rec["axioms"]) < best[0]):
@@ -209,7 +214,7 @@ def main() -> int:
     sys.stdout.reconfigure(line_buffering=True)  # in order with the tools' output when piped
     ap = argparse.ArgumentParser(description="Connect a Rust repo to this template, once.")
     ap.add_argument("url", help="git URL, or OWNER/REPO on GitHub")
-    ap.add_argument("--ref", default="HEAD", help="branch, tag or commit to pin (default: HEAD)")
+    ap.add_argument("--ref", help="branch, tag or commit to pin (default: HEAD)")
     ap.add_argument("--crate", default=".", help="the crate's directory in the repo (default: .)")
     ap.add_argument("--target", help="the item to extract, e.g. crate::module::function")
     ap.add_argument("--lib", help="the Lean library name (default: the crate's, in CamelCase)")
@@ -226,13 +231,23 @@ def main() -> int:
         sys.exit(f"{name!r} is a toolchain repo")
 
     print(f"==> pin {url}")
-    if name not in extract.lock_names():  # else a failed run's pin, kept
-        sha = resolve(url, args.ref)
+    rows = [ln.split() for ln in LOCK.read_text().splitlines()
+            if ln.strip() and not ln.startswith("#")]
+    pin = next((r[1:] for r in rows if r[0] == name), None)  # a failed run's, kept
+    if pin is None:
+        sha = resolve(url, args.ref or "HEAD")
         with LOCK.open("a") as fh:
             fh.write(f"{name:<19} {url:<52} {sha}\n")
+    elif pin[0] != url or (args.ref and resolve(url, args.ref) != pin[1]):
+        sys.exit(f"an earlier run pinned {pin[0]} @ {pin[1]}: git checkout repos.lock && "
+                 f"rm -rf vendor/{name} patches/pre/{name}, then re-run")
+    else:
+        print(f"    kept from an earlier run: {pin[1]}")
     run(ROOT / "scripts/fetch.sh", "repos", stdout=None)
     repo = ROOT / "vendor" / name
     crate = repo / args.crate
+    if not (crate / "Cargo.toml").is_file():
+        sys.exit(f"vendor/{name}/{args.crate}: no Cargo.toml: pass --crate, the crate's directory")
     manifest = tomllib.loads((crate / "Cargo.toml").read_text())
     if "package" not in manifest:
         members = manifest.get("workspace", {}).get("members", [])
@@ -240,7 +255,7 @@ def main() -> int:
     lib = args.lib or camel(manifest["package"]["name"])
     if not extract.MODULE_NAME.fullmatch(lib):
         sys.exit(f"library name {lib!r} must match [A-Z][A-Za-z0-9]*: pass --lib")
-    pin_lockfile(name, repo, crate)
+    ws = pin_lockfile(name, repo, crate)
 
     if not (extract.CHARON.exists() and extract.AENEAS.exists()):
         print("==> build the toolchain (once)")
@@ -253,11 +268,13 @@ def main() -> int:
         TARGETS.write_text(head + f'\n[[target]]\nname = "{target}"\nstart_from = ["{path}"]\n')
 
     paths = [args.target] if args.target else candidates(crate)
-    print(f"==> pick a target: {len(paths)} candidate(s), up to {TRIES} tried")
-    best = try_targets(paths, write, repo)
+    print(f"==> try {args.target}" if args.target
+          else f"==> pick a target: {len(paths)} candidate(s), up to {TRIES} tried")
+    best = try_targets(paths, write, ws)
     if not best:
         TARGETS.write_text(template)
-        sys.exit(f"no candidate extracted clean and unsafe-free: pass --target "
+        sys.exit(f"no candidate extracted clean and unsafe-free: pass "
+                 f"{'another ' if args.target else ''}--target "
                  f"(logs in {TRIALS.relative_to(ROOT)}/)")
     _, target, path = best
     write(target, path)

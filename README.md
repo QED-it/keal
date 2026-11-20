@@ -22,10 +22,10 @@ git remote add origin <project repo> && git push -u origin main
 1. Pins the repo at `--ref` (default `HEAD`) in `repos.lock`. A source without a committed
    `Cargo.lock` gets one as a pre-patch, since Charon builds with `cargo --locked`.
 2. Builds Charon and Aeneas if missing (`setup.sh toolchain`, ~25m once).
-3. Picks one target, unless `--target crate::path::function` names it. Candidates are free,
-   non-generic, `unsafe`-free `pub fn`s from `src/`, simplest signature and shortest body
-   first. It extracts each in turn until one is clean with no `unsafe` in any crate function
-   Charon translated, preferring one with no axioms (no external dependency).
+3. Picks one target. Candidates are free, non-generic, `unsafe`-free `pub fn`s from `src/`,
+   simplest signature and shortest body first, or only `--target crate::path::function`. It
+   extracts up to 10 in turn until one is clean with no `unsafe` in any crate function Charon
+   translated, preferring one with no axioms (no external dependency).
 4. Names the Lean library after the crate (`ed25519-compact` -> `Ed25519Compact`, or `--lib`),
    writes `targets.toml` and `libs/<Lib>.lean`, then runs `extract.py`.
 
