@@ -1,6 +1,6 @@
 name = "verification"
 # The generated Lean is gitignored but the fills and proofs import it: extract before building.
-defaultTargets = ["Verification"]
+defaultTargets = ["Ed25519Compact"]
 
 [[require]]
 name = "aeneas"
@@ -10,9 +10,9 @@ path = "vendor/aeneas/backends/lean"
 # the root module and every submodule (`.+` would skip the root), the per-target models
 # included, which the root cannot import: two targets may declare the same external names.
 [[lean_lib]]
-name = "Verification"
+name = "Ed25519Compact"
 srcDir = "libs"
-globs = ["Verification.*"]
+globs = ["Ed25519Compact.*"]
 leanOptions = { autoImplicit = false }
 # Plain (non-module) files importing Mathlib, a module-system package: Aeneas emits plain
 # files (`-use-lean-modules false`), and the fills and proofs import them.
