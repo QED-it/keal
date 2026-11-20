@@ -32,13 +32,7 @@ TOOLCHAIN = {"aeneas", "charon"}  # repos.lock's other entries
 TRIES = 10  # candidates extracted before giving up
 TRIALS = ROOT / "extractions/bootstrap"  # their work dir
 
-ROOT_LEAN = """\
-/- The `{lib}` library.
-
-   `Model/<Target>/`, one per targets.toml target: Charon + Aeneas output beside its
-   hand-written `*External.lean` fills. The lakefile glob builds them; this root cannot import
-   them, as two targets may declare the same external names. -/
-"""
+ROOT_LEAN = "-- The `{lib}` root; lakefile.toml says why it imports no `Model/` module.\n"
 
 
 def camel(s: str) -> str:
