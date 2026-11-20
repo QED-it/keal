@@ -11,6 +11,11 @@ Plain ASCII punctuation in all prose and docs: `-` not an em dash, `->` not an a
 
 Never add a `Co-Authored-By` trailer or any Claude/AI attribution to commits or PRs.
 
+## Testing
+
+`main` is the bare template. Test changes as a project on a never-merged `test/<topic>` branch,
+never by bootstrapping `main`: README "Developing the template".
+
 ## Scripts
 
 `scripts/README.md` says which to run when. `scripts/*.py` have no dependencies beyond the
