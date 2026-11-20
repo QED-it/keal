@@ -123,10 +123,12 @@ def candidates(crate: Path) -> list[str]:
                     or re.search(r"\b(impl|dyn)\b|\*\s*(const|mut)\b", f["sig"])):
                 continue
             # cfg-gated last (the feature may be off), then named types in the signature
-            # (parameter names and lifetimes dropped), then length.
+            # (parameter names and lifetimes dropped), then code length, comments and
+            # whitespace left out.
             types = re.sub(r"\bfn\s+\w+|'\w+|\b\w+\s*:(?!:)", " ", f["sig"])
             score = (any(a.startswith("#[cfg(") for a in attrs),
-                     len(set(re.findall(r"[A-Za-z_]\w*", types)) - PRIMITIVE), len(f["body"]))
+                     len(set(re.findall(r"[A-Za-z_]\w*", types)) - PRIMITIVE),
+                     len("".join(f["body"].split())))
             ranked.append((score, "::".join(["crate", *parts, f["name"]])))
     return [p for _, p in sorted(ranked)]
 
