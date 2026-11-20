@@ -14,7 +14,7 @@ Never add a `Co-Authored-By` trailer or any Claude/AI attribution to commits or 
 ## Testing
 <!-- tool only: scripts/bootstrap.py drops this section -->
 
-`main` is the bare template: never bootstrap it. Test with a clean bootstrap on a fresh,
+`main` is the bare tool: never bootstrap it. Test with a clean bootstrap on a fresh,
 never-merged `test/<name>` branch, then clean up: README "Developing the tool".
 
 ## Scripts

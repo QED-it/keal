@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scripts/bootstrap.py: connect a Rust repo to this template, once, with one target.
+scripts/bootstrap.py: connect a Rust repo to this tool, once, with one target.
 
     scripts/bootstrap.py URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
 
@@ -291,9 +291,9 @@ def main() -> int:
     if re.fullmatch(r"[\w.-]+/[\w.-]+", url):
         url = f"https://github.com/{url}"
     name = url.rstrip("/").removesuffix(".git").rsplit("/", 1)[-1]
-    template = TARGETS.read_text()
-    if tomllib.loads(template).get("target") or extract.lock_names() - TOOLCHAIN - {name}:
-        sys.exit("already bootstrapped: start from a fresh clone of the template")
+    bare = TARGETS.read_text()
+    if tomllib.loads(bare).get("target") or extract.lock_names() - TOOLCHAIN - {name}:
+        sys.exit("already bootstrapped: start from a fresh clone of the tool")
     if name in TOOLCHAIN:
         sys.exit(f"{name!r} is a toolchain repo")
 
@@ -329,7 +329,7 @@ def main() -> int:
         run(ROOT / "scripts/setup.sh", "toolchain", stdout=None)
 
     keys = f'repo = "{name}"\ncrate = "{args.crate}"\n'
-    head = template.replace("[defaults]\n", "[defaults]\n" + keys, 1)
+    head = bare.replace("[defaults]\n", "[defaults]\n" + keys, 1)
 
     def write(target: str, path: str):
         TARGETS.write_text(head + f'\n[[target]]\nname = "{target}"\nstart_from = ["{path}"]\n')
@@ -360,7 +360,7 @@ def main() -> int:
         if not model.is_dir():  # not synced: a hard blocker
             sys.exit(f"{path}: no model, see {gap_report.REPORT}: pass another --target")
     except BaseException:
-        TARGETS.write_text(template)
+        TARGETS.write_text(bare)
         raise
     # The templates' axioms as the first fills, so `lake build` runs.
     for tpl in model.glob("*External_Template.lean"):
