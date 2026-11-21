@@ -1,7 +1,7 @@
 # Rust -> Lean verification
 
-Formal verification (Lean 4) of Rust code translated by Charon + Aeneas. `README.md` covers the
-pipeline, `scripts/bootstrap.py` connects the source repo.
+Formal verification (Lean 4) of Rust code translated by Charon + Aeneas. The project's README
+covers the pipeline, `scripts/bootstrap.py` connects the source repo.
 
 ## Working style
 

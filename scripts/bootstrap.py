@@ -5,9 +5,9 @@ scripts/bootstrap.py: connect a Rust repo to this tool, once, with one target.
     scripts/bootstrap.py URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
 
 Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
-if missing, picks the target, names the Lean library, runs extract.py, then makes README.md and
-CLAUDE.md the project's: their tool-only sections dropped, the README retitled. Last, the Lean
-build: the Mathlib cache, then `lake build`.
+if missing, picks the target, names the Lean library, runs extract.py, then makes the docs the
+project's: README-post-bootstrap.md, its placeholders filled, becomes README.md, and CLAUDE.md
+loses its tool-only sections. Last, the Lean build: the Mathlib cache, then `lake build`.
 
 The target, unless --target names one (taken as given): a free, non-generic, `unsafe`-free
 `pub fn` from the crate's src/ that targets.toml's `features` compile in, simplest signature
@@ -22,7 +22,6 @@ import re
 import shutil
 import subprocess
 import sys
-import textwrap
 import tomllib
 from collections import Counter
 from datetime import date
@@ -39,8 +38,10 @@ TRIALS = ROOT / "extractions/bootstrap"  # their work dir
 
 ROOT_LEAN = "-- The `{lib}` root; lakefile.toml says why it imports no `Model/` module.\n"
 README, CLAUDE_MD = ROOT / "README.md", ROOT / "CLAUDE.md"
-# As the first line under a `## ` heading of README.md or CLAUDE.md, marks the section as the
-# tool's own: bootstrap drops it whole, whatever its heading or text.
+# The project's README: bootstrap fills its `{{key}}` placeholders and makes it README.md.
+POST_README, PLACEHOLDER = ROOT / "README-post-bootstrap.md", re.compile(r"\{\{(\w+)\}\}")
+# As the first line under a `## ` heading of CLAUDE.md, marks the section as the tool's own:
+# bootstrap drops it whole, whatever its heading or text.
 TOOL_ONLY = re.compile(r"\s*<!--\s*tool[ -]only\b", re.I)
 
 
@@ -301,34 +302,24 @@ def sections(text: str) -> list[str]:
     return out
 
 
-def own_docs(name: str, about: str):
-    """README.md and CLAUDE.md made the project's: TOOL_ONLY sections dropped, the README's
-    title, whatever it says, replaced by one naming the source, and `about` closing its intro."""
-    for doc in (README, CLAUDE_MD):
-        if not doc.is_file():
+def own_docs(fields: dict[str, str]):
+    """The docs made the project's: README-post-bootstrap.md, its placeholders filled from
+    `fields`, replaces README.md, and CLAUDE.md's TOOL_ONLY sections are dropped."""
+    README.write_text(PLACEHOLDER.sub(lambda m: fields[m[1]], POST_README.read_text()))
+    POST_README.unlink()
+    kept, dropped = [], 0
+    for s in sections(CLAUDE_MD.read_text()):
+        first = next((ln for ln in s.splitlines()[1:] if ln.strip()), "")
+        if s.startswith("## ") and TOOL_ONLY.match(first):
+            dropped += 1
             continue
-        kept, dropped = [], 0
-        for s in sections(doc.read_text()):
-            first = next((ln for ln in s.splitlines()[1:] if ln.strip()), "")
-            if s.startswith("## ") and TOOL_ONLY.match(first):
-                dropped += 1
-                continue
-            if TOOL_ONLY.search(s):
-                print(f"    {doc.name}: kept {s.splitlines()[0]!r}: its tool-only "
-                      f"marker is not the first line under the heading")
-            kept.append(s)
-        if not dropped:
-            print(f"    {doc.name}: no tool-only section")
-        if doc == README:
-            # sections() puts the preamble, maybe empty, first: an untitled README's intro.
-            h1 = next((i for i, s in enumerate(kept) if s.startswith("# ")), None)
-            if h1 is None:
-                h1, kept[0] = 0, "# \n" + kept[0]
-            intro = kept[h1].partition("\n")[2].strip("\n")
-            about = textwrap.fill(about, 96, break_on_hyphens=False, break_long_words=False)
-            kept[h1] = "\n\n".join(filter(None, [f"# Rust -> Lean verification of {name}",
-                                                 intro, about])) + "\n\n"
-        doc.write_text("".join(kept).rstrip("\n") + "\n")
+        if TOOL_ONLY.search(s):
+            print(f"    {CLAUDE_MD.name}: kept {s.splitlines()[0]!r}: its tool-only "
+                  f"marker is not the first line under the heading")
+        kept.append(s)
+    if not dropped:
+        print(f"    {CLAUDE_MD.name}: no tool-only section")
+    CLAUDE_MD.write_text("".join(kept).rstrip("\n") + "\n")
 
 
 def try_targets(paths: list[str], write, ws: Path):
@@ -451,10 +442,8 @@ def main() -> int:
         fill = model / tpl.name.replace("_Template", "")
         if not fill.exists():
             shutil.copyfile(tpl, fill)
-    sub = "" if Path(args.crate) == Path(".") else f" (crate `{args.crate}`)"
-    own_docs(name, f"Applied to [{name}]({url}){sub}: Lean library `{lib}`, bootstrapped at "
-                   f"`{pin[1][:12]}` with the target `{target}` = `{path}`. `repos.lock` holds the "
-                   f"current pin, `targets.toml` the targets.")
+    own_docs({"name": name, "url": url, "crate": manifest["package"]["name"], "lib": lib,
+              "target": target, "path": path, "pin": pin[1][:12]})
 
     print("==> Mathlib cache, lake build (slow the first time: the Aeneas Lean library)")
     run(ROOT / "scripts/fetch.sh", "mathlib", stdout=None)
