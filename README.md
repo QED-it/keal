@@ -6,8 +6,11 @@ Every input is pinned, so re-running it on a new commit re-derives the model ins
 inviting drift. Whatever falls outside Aeneas's supported subset is not silently lost: it
 surfaces as a named hole in a committed inventory, `docs/gap-report.md`.
 
-## Formally verify a Rust repo of your choice
+## Usage: verifying a Rust repo
 <!-- tool only: scripts/bootstrap.py drops this section -->
+
+To formally verify the Rust code in a given repo, a clone of the tool is bootstrapped from it
+and becomes the verification project. Bootstrapping needs the [Setup](#setup) prerequisites.
 
 ```sh
 git clone -o tool https://github.com/QED-it/rust-fv-tool my-verification && cd my-verification
@@ -18,10 +21,10 @@ git add -A && git commit -m "Bootstrap OWNER/REPO"
 git remote add origin <project repo> && git push -u origin main
 ```
 
-`bootstrap.py` runs once (prerequisites below). It pins the repo in `repos.lock`, builds Charon
-and Aeneas if missing (`setup.sh toolchain`, ~25m once), picks one target that extracts clean (or
-takes `--target`), names the Lean library after the crate (or `--lib`), then extracts it.
-`--help` says how the target is picked.
+`bootstrap.py` runs once. It pins the repo in `repos.lock`, builds Charon and Aeneas if missing
+(`setup.sh toolchain`, ~25m once), picks one target that extracts clean (or takes `--target`),
+names the Lean library after the crate (or `--lib`), then extracts it. `--help` says how the
+target is picked. Next: [After bootstrap](#after-bootstrap).
 
 ## Pipeline
 
