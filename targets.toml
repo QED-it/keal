@@ -14,12 +14,18 @@
 
 # Cargo features the crate is built with, beside its default ones: one set, for every target.
 # Empty, the defaults only; name a feature (e.g. ["zsa-issuance"]) to translate items behind it.
-features = []
+features = ["zsa-issuance"]
 
 [defaults]
+repo = "orchard"
+crate = "."
 # The standard library stays opaque, so only the source's own code is translated. Add the
 # source's dependency crates here (`<crate>::_`) to keep them out too.
 opaque = ["core::_", "alloc::_", "std::_"]
 # ADTs the code constructs or matches on (`?` reads ControlFlow); else Aeneas aborts or drops.
 include = ["core::option::Option", "core::result::Result", "core::ops::range::_",
            "core::marker::PhantomData", "core::ops::control_flow::ControlFlow"]
+
+[[target]]
+name = "GetCompactSize"
+start_from = ["crate::bundle::commitments::get_compact_size"]
