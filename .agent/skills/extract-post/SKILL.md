@@ -1,84 +1,90 @@
 ---
 name: extract-post
 description: >-
-  Write a post-extraction Lean patch that replays the Rust call Aeneas failed
-  to emit, or fill a committed FunsExternal / TypesExternal boundary. Use when
-  extract-gap falls back from pre, when authoring patches/post/, or when a
-  generated Lean def is sorry at an opaque dependency call. Prefers semantic
-  fidelity to the Rust.
+  Write a post-extraction Lean patch in patches/post/ that replays the Rust call Aeneas
+  failed to emit, or fill a committed FunsExternal / TypesExternal boundary. Use when
+  extract-pre stops as too strong, or for a gap already classified as Lean-side.
 disable-model-invocation: true
 ---
 
 # Post-extraction
 
-Replay the Rust call in extracted Lean. The spec is not a source of bodies.
+Replay the Rust call in the extracted Lean. This is the fallback side: an unclassified gap
+starts at [extract-pre](../extract-pre/SKILL.md), whose scope, done criteria and Forbid
+list hold here too.
 
-Invoked from [extract-gap](../extract-gap/SKILL.md) after pre is too-strong, or
-standalone when the gap is already classified as Lean-side.
+Commands: [commands.md](commands.md).
 
-Commands: [commands.md](commands.md). Worked cases: [examples.md](examples.md).
+Classes:
 
-If you do not yet have a classified function, follow extract-gap first. Prefer
-[extract-pre](../extract-pre/SKILL.md) when the rewrite is still an in-crate
-equivalent.
+- `replay`: the body is the Rust call Aeneas failed to emit, literals and ops matching.
+- `boundary`: identified with a trusted interface, once per boundary, not per wrapper.
+- `totality`: panic / `Result` / `Option` channel changed, paths recorded. Example: a
+  `&mut self` check-then-update is `(Result Unit E) × State` in Aeneas. A body that fails
+  with `fail assertionFailure` or `Option` instead is `totality`. Dropping the check is
+  `weaken`: refuse.
+- `hand-model`: the body is the spec or a new implementation. Only with the user's approval
+  in this session.
 
 ## Loop
 
-1. Confirm the operational spec from the Rust (inputs, success, failure).
-2. Replay the Rust call in a post-patch, or fill committed `FunsExternal` / `TypesExternal` if this symbol is the designated boundary.
-3. Write `patches/post/<name>.patch` - heading (the keyed block) then the diff against the control. `Gap:` is the function as the Aeneas log prints it, exact and copied; the inventory prints it and nothing checks it, so a typo is silent.
-4. Run the no-toolchain check ([commands.md](commands.md)), then re-extract `--only` to confirm it applies and the function has a body.
-5. In `docs/gap-report.md` (marked not for commit after an `--only` run): section 5 lists your patch under `post`, not as **not applied**; the target's `Post-patches` count includes it, and its `sorry` count is down by what the patch filled.
-6. Typecheck ([commands.md](commands.md)). The function must elaborate; `#print axioms` must not list `sorryAx` and must match the heading's `Axioms:`; no diagnostic may be new against the control copy. A `sorry` count and a clean Aeneas log are not a typecheck - run this before you report.
-
-## Evidence: typechecking is not an equivalence proof
-
-Same bar as [extract-pre](../extract-pre/SKILL.md), and for the same reason: the
-Lean body *claims* to be the Rust call, and nothing checks that claim for you.
-`#print axioms` shows what the body rests on, not that it is right, and the
-typecheck only shows it elaborates.
-
-What the machine checks: that the patch applies to each target on its `Targets:` line;
-one that does not apply stops the extraction.
-
-What only you check: that the body *is* the Rust call. Read the Rust call, record its
-literals, operations, order and error paths in the heading, and state
-what builds it: a target that syncs (`tool-errors` or `clean`) has its patched Lean
-compiled by CI's `lake build`; a `sorry` target is never synced, so its patched
-Lean elaborates only by hand ([commands.md](commands.md)).
-
-A post-patch whose observable cannot be *stated* at all is a `hand-model`, not a
-`replay`. Say so and get the user's approval.
+1. Confirm the operational spec from the Rust: inputs, success, failure.
+2. Take the control copy. Then either replay the Rust call in
+   `extractions/<Lib>/Model/<Target>/`, or, if this symbol is the designated boundary,
+   fill the committed `FunsExternal` / `TypesExternal` under `libs/` by hand (no patch).
+3. Write `patches/post/<name>.patch`, heading then diff. `--dry-run`, then re-extract
+   `--only`.
+4. In `docs/gap-report.md`: section 5 lists the patch under `post`, not as
+   **not applied**. The target's `Post-patches` count includes it and its `sorry` count is
+   down by what the patch filled.
+5. [Typecheck](commands.md#typecheck). A `sorry` count, a diff or a clean Aeneas log is
+   not one.
 
 ## Too strong - refuse
 
-Refuse if any of:
-
-1. The body is a hand-written spec function, unless the user approved `hand-model` in this session.
-2. A guard is dropped or an error is swallowed.
+1. The body is a hand-written spec function, without `hand-model` approval.
+2. A guard is dropped or an error swallowed.
 3. A new `axiom` appears in generated `Funs.lean`.
 4. Templates are patched when `FunsExternal` / `TypesExternal` is the hole.
 
-## Classes
+## Evidence
 
-Typical: `replay` (literals/ops match the Rust), `boundary` (once per trusted
-interface, not per wrapper), `totality` (panic / `Result` / `Option` channel
-changed; record the paths). `hand-model` is max and needs user approval.
-`weaken` / `strengthen` refuse by default.
+The typecheck shows the body elaborates, `#print axioms` what it rests on. Neither shows it
+is the Rust call. The machine checks only that the patch applies to each target on its
+`Targets:` line. The rest is on the author: read the Rust call and record its literals,
+operations, order and error paths in the heading. A body whose observable cannot be stated
+is a `hand-model`.
 
-Heading: [extract-gap](../extract-gap/SKILL.md). The keyed block is the post
-format; `patches/post/` already says the side. A post patch exists only because
-no pre-patch worked, so `Why not the other side` must record the Rust tries and
-why they were too-strong; that is what justifies leaving the preferred side.
-Same thoroughness bar: the failure, the attempts, why the Lean body is the Rust
-call.
-`Tests:` names whether `lake build` reaches the patched Lean - a `cargo test` line
-alone cannot pass or fail on a patch that edits Lean.
+## Heading
+
+A keyed block above the diff, the record a reviewer reads instead of the chat:
+
+```
+Gap: <the function as the Aeneas log names it>
+Targets: <the targets it applies to, comma-separated>
+Error: <Aeneas/Charon failure, with the mismatch if there is one>
+Why not the other side: <the Rust tries and why they were too strong>
+Tests: <the CI checks that bind the Lean, and whether `lake build` compiles it>
+Upstreamable: yes | no
+Axioms: unchanged | <what>
+```
+
+- `Gap:` is copied, never retyped ([commands.md](commands.md#gap-name)).
+- `Targets:` is read by `extract.py`, which applies the patch to each.
+- `Error` and `Why not the other side` may wrap lines: the type mismatch, the `const` /
+  `static` tries. No slogans. `Why not the other side` is what justifies leaving pre.
+- `Tests:` says whether `lake build` reaches the patched Lean. A target that syncs
+  (`tool-errors` or `clean`) is compiled by CI. A `sorry` target is never synced, so its
+  Lean elaborates only by hand. `cargo test` cannot pass or fail on a Lean edit.
+- `Axioms:` matches `#print axioms`.
+
+A heading that outgrows a short block: stop and ask before moving it to a file of its own.
 
 ## Forbid
 
-- Editing `libs/**/{Types,Funs,TypesExternal_Template,FunsExternal_Template}.lean`.
-- Editing `libs/` generated files (the next sync overwrites them). Edit `extractions/<Lib>/Model/<Target>/`.
-- Capturing `TypesExternal.lean` / `FunsExternal.lean` as a post-patch (not generated).
-- Patching opaque dependency crates.
-- Reporting a body as done on a `sorry` count, a diff, or the Aeneas log alone. Typecheck it.
+Plus extract-pre's list.
+
+- Editing generated files under `libs/` (`Types`, `Funs`, the `*External_Template`s): the
+  next sync overwrites them. Edit `extractions/<Lib>/Model/<Target>/`.
+- Capturing `TypesExternal.lean` / `FunsExternal.lean` as a post-patch: they are not
+  generated.

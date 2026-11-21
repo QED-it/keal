@@ -1,54 +1,55 @@
 # Commands
 
-Always `--only` the target. Work files land in `extractions/`.
+`python scripts/extract.py --only <Target>` stages the editable tree
+`extractions/<Lib>/Model/<Target>/`: what post-patches apply to (`git apply -p1` there) and
+what gets scanned and synced. Logs: `extractions/{charon,aeneas}-<Target>.log`.
+
+## Control
+
+`extract.py` applies post-patches in place, so the unpatched Aeneas output is gone after a
+re-run. Copy it before any patch, pre or post: it is the base of the post diff and of "no
+new diagnostic". `extractions/` is gitignored.
 
 ```sh
-python scripts/extract.py --only <Target>
+L=<Lib> T=<Target>
+python scripts/extract.py --only $T
+mkdir -p extractions/.control && cp -r extractions/$L/Model/$T extractions/.control/$T
 ```
 
-Logs: `extractions/charon-<Target>.log`, `extractions/aeneas-<Target>.log`.
-Editable tree: `extractions/<Lib>/Model/<Target>/`.
-Control copy: take one before you patch - [../extract-gap/commands.md](../extract-gap/commands.md).
+## Gap name
 
-## Post (Lean)
-
-Edit `extractions/<Lib>/Model/<Target>/Funs.lean` (or other generated names only).
-Do not add/remove/rename files. Do not touch committed `TypesExternal.lean` / `FunsExternal.lean` via this script; write those by hand under `libs/`.
-
-Diff it against the control, one generated file at a time. `-L` labels the sides so the
-result applies at `-p1`, which is how `extract.py` applies it (`git apply -p1` in `extractions/<Lib>/Model/<Target>`):
+`Gap:` is the name in the Aeneas `... '<name>' because of previous error` line, copied
+exactly, so the report's patch list greps back to the log. Not the `[crate::...::name]` of
+the `Source:` comment, not the `Name pattern:` line. Nothing checks it: a near-miss is
+silent.
 
 ```sh
-L=<Lib> T=<Target>; P=patches/post/<sorts-after-existing>.patch
-# heading first, then the diff appended below it
+grep "because of previous error" extractions/aeneas-$T.log
+```
+
+## Write the patch
+
+Generated files only, none added, removed or renamed. One diff per file, appended after the
+heading. Names and order as for pre
+([../extract-pre/commands.md](../extract-pre/commands.md#write-the-patch)).
+
+```sh
+P=patches/post/<name>.patch
 diff -u -L a/Funs.lean -L b/Funs.lean \
   extractions/.control/$T/Funs.lean extractions/$L/Model/$T/Funs.lean >> $P
+python scripts/extract.py --dry-run   # seconds, no toolchain: also post `Targets:`
+python scripts/extract.py --only $T
 ```
 
-Names: `[a-z0-9][a-z0-9._-]*`; patches in a directory apply in sorted order, so a new one
-must sort after the existing ones if it builds on them.
+A post-patch that does not apply aborts the run: our own breakage, not a translation gap.
 
-## Check before you re-extract
+## Typecheck
 
-Seconds, no toolchain, in CI. Run it before paying for an extraction:
-
-```sh
-python scripts/extract.py --dry-run   # layout, a `Gap:` line on every patch, post `Targets:`
-```
-
-Re-extract `--only` to confirm the post-patch applies and the function has a body. One that
-does not apply aborts the run - that is our own breakage, not a translation gap.
-
-## Typecheck - required, not optional
-
-Aeneas emitting Lean is not evidence that the Lean elaborates, and a `sorry` count is not
-a typecheck. `lake build` covers you only once the target syncs (`tool-errors` or `clean`): it
-sees `libs/`, and a `sorry` target is never synced there, so `<Lib>.Model.<Target>` does not exist
-yet. Until then, typecheck the staging tree directly. `lean -o` only accepts files
-under the repo root, so stage under the gitignored `extractions/.typecheck/`.
-
-The `*External_Template.lean` files are the axiomatized boundary: rename them in the
-scratch tree, do not fill them.
+Required after either side. `lake build` sees `libs/` only, and a `sorry` target is never
+synced there, so until the target syncs, typecheck the staging tree directly. `lean -o`
+accepts only files under the repo root: stage under the gitignored `extractions/.typecheck/`.
+The `*External_Template.lean` files are the axiomatized boundary: rename them, do not fill
+them.
 
 ```sh
 TC=extractions/.typecheck; L=<Lib> T=<Target>; S=extractions/$L/Model/$T; M=$L/Model/$T
@@ -65,23 +66,22 @@ done
 
 Read it as:
 
-- `declaration uses 'sorry'` at your function - the patch did not take.
-- an error at your function - the body is wrong. Fix it; do not capture.
-- errors anywhere else - re-run the same block with `S=extractions/.control/$T` and diff
-  the two. Only a diagnostic that is *new* against that control is yours.
+- `declaration uses 'sorry'` at the function: the patch did not take.
+- An error at the function: the body is wrong. Fix it, do not capture it.
+- Errors elsewhere: re-run with `S=extractions/.control/$T` and diff. Only a diagnostic new
+  against the control counts.
 
-Known pre-existing in some `sorry` targets: Aeneas emits unfilled trait-impl fields as
-bare `sorry` structure entries (`{ sorry sorry field := ... }`). That is a *parse* error,
-not a `sorry` warning, and it aborts the file there, hiding everything below. To see past
-it, typecheck a copy truncated above the trait impl.
+Known in some `sorry` targets: Aeneas emits unfilled trait-impl fields as bare `sorry`
+structure entries (`{ sorry sorry field := ... }`). That is a parse error, not a `sorry`
+warning, and it hides everything below it. Typecheck a copy truncated above the trait impl.
 
-Then prove the body is real rather than merely parseable - append to that truncated copy
-and run `lean` on it, with the `LEAN_PATH` above:
+Then show the body is real, not just parseable: append to the checked `Funs.lean` (or the
+truncated copy) and run `lean` on it with the `LEAN_PATH` above.
 
-```sh
+```lean
 #check @<full def name>
 #print axioms <full def name>
 ```
 
-`#check` must show the Aeneas signature. `#print axioms` must not list `sorryAx`; what it
-does list is exactly the `Axioms:` line of your heading.
+`#check` shows the Aeneas signature. `#print axioms` lists no `sorryAx`, and what it lists
+is the heading's `Axioms:` line.

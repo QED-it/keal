@@ -35,4 +35,4 @@ switching branches, check `git -C vendor/<repo> status --short`: patches are sta
 unstaged edit is a leftover.
 
 `docs/gap-report.md` is the inventory of what did not translate, written by `extract.py`;
-commit only a full run's. Closing a gap: the `extract-gap` skill.
+commit only a full run's. Closing a gap: the `extract-pre` skill, `extract-post` as fallback.

@@ -1,54 +1,49 @@
 # Commands
 
-Always `--only` the target. Work files land in `extractions/`.
+## Find the function
 
-```sh
-python scripts/extract.py --only <Target>
-```
+Extract names are mangled, and the hand-written specs are no index.
 
-Edit `vendor/<repo>/...` only after `scripts/fetch.sh repos` (extract.py runs this). Every
-extract.py run resets `vendor/` to its pin + the committed pre-patches, discarding local
-edits. While trying a strategy, extract with `--local`, which skips `fetch.sh repos` so the
-edit survives; such a run's report, `docs/gap-report.md`, is marked not for commit.
+1. Start from the Rust item or the log, `extractions/{charon,aeneas}-<Target>.log`:
+   `Could not translate ...::name`, plus the `Source:` span.
+2. Grep `extractions/<Lib>/Model/<Target>/{Funs,Types}.lean` for the Rust method name or
+   the `Source: '.../<file>.rs', lines N` comment. The last Lean path component is usually
+   the Rust method name.
+
+Traps:
+
+- Aeneas emits either a named `sorry` def or only a bare `sorry` in the trait-impl
+  structure. No named def still means that Rust item: the log span is the join.
+- `FunsExternal_Template` names opaque callees (the dependency's function), not the
+  crate's wrapper. Those are not the function under repair.
+
+## Try a strategy
+
+Every `extract.py` run resets `vendor/` to its pin plus the committed pre-patches
+(`fetch.sh repos`). `--local` skips that, so the edit survives.
 
 ```sh
 python scripts/extract.py --only <Target> --local
+(cd vendor/<repo>/<crate> && cargo test --locked)
 ```
 
-```sh
-# in the crate, vendor/<repo>/<crate>
-cargo test --locked
-```
+## Write the patch
 
-Zero failures required unless the heading documents each failure and why it is unavoidable.
-
-Copy each file you are about to edit aside first; that copy is what you diff against.
-`fetch.sh repos` has already applied the committed pre-patches to the checkout, so a diff
-taken this way contains only your delta.
+Copy each file aside before editing it. `fetch.sh repos` has already applied the committed
+pre-patches, so the diff holds only the new delta. `-L` labels the sides for
+`git apply -p1` in `vendor/<repo>`, how `fetch.sh repos` applies it. Several files: one
+diff each, appended.
 
 ```sh
 R=vendor/<repo>; F=src/<file>.rs   # F relative to the repo
 mkdir -p extractions/.control/$(dirname $F) && cp $R/$F extractions/.control/$F
-# edit $R/$F
-P=patches/pre/<repo>/<sorts-after-existing>.patch
-# heading first, then the diff appended below it
+# edit $R/$F, write the heading to $P, then append the diff
+P=patches/pre/<repo>/<name>.patch
 diff -u -L a/$F -L b/$F extractions/.control/$F $R/$F >> $P
+python scripts/extract.py --dry-run         # seconds, no toolchain: layout, `Gap:` lines
+python scripts/extract.py --only <Target>   # fetch.sh repos applies the patch
 ```
 
-`-L` labels the sides so the result applies at `-p1`, which is how `fetch.sh repos` applies
-it (`git apply -p1` in `vendor/<repo>`). Several files: append one diff per file.
-
-Names: `[a-z0-9][a-z0-9._-]*`, lexicographic; patches apply in sorted order, so a new one
-must sort after the existing ones if it builds on them.
-
-Check the patch before paying for an extraction - seconds, no toolchain, also in CI. It
-validates the layout (`patches/pre/<repo in repos.lock>/*.patch`) and that every patch, both
-sides, carries a `Gap:` line:
-
-```sh
-python scripts/extract.py --dry-run
-```
-
-Re-extract without `--local` so `fetch.sh repos` resets the checkout and applies the new
-pre-patch; the edit now lives only in the patch. It applies all-or-nothing: a patch
-broken by upstream drift fails the run rather than half-patching a checkout that outlives it.
+Patch names: `[a-z0-9][a-z0-9._-]*`, applied in sorted order, so a new one sorts after any
+it builds on. A pre-patch applies all-or-nothing: one broken by upstream drift fails the
+run.
