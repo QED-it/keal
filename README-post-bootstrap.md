@@ -63,14 +63,11 @@ manager. A clone of the project builds from the pinned commits:
 ./scripts/setup.sh lean         # 2. Mathlib cache, extraction, lake build
 ```
 
-Stage 2 needs stage 1's `vendor/aeneas` (a Lake path dependency) and binaries, and a target. It
-fetches only the Mathlib oleans the sources import, then compiles the Aeneas Lean library from
-source: a long build, paid once, as later `lake build`s reuse `.lake/`.
+Stage 2 needs stage 1's `vendor/aeneas` (a Lake path dependency) and binaries. It fetches only
+the Mathlib oleans the sources import, then compiles the Aeneas Lean library from source: a long
+build, paid once, as later `lake build`s reuse `.lake/`.
 
-Before pushing, run the checks CI runs: `scripts/ci_checks.py`.
-
-`git pull tool main` merges later changes from the tool,
-[QED-it/rust-fv-tool](https://github.com/QED-it/rust-fv-tool). A clone of the project adds the
+`git pull tool main` merges the tool's updates into the project. A clone of the project adds the
 `tool` remote once:
 
 ```sh
@@ -131,13 +128,18 @@ From there:
 
 1. Add the items to verify to `targets.toml`, their dependency crates opaque
    (`opaque_extra = ["<crate>::_"]`), and iterate with `extract.py --only`.
-2. Close each target the gap report does not call `clean` with a patch, pre (Rust) preferred
-   over post (Lean): the `extract-gap` skill (`.agent/skills/`).
+2. Close the gaps of each target not `clean` in the gap report with a patch, pre (Rust)
+   preferred over post (Lean): the `extract-gap` skill (`.agent/skills/`).
 3. Replace the template axioms in the `*External.lean` fills with Lean definitions where
-   possible (`extract-post`); the rest stay trusted.
+   possible (the `extract-post` skill); the rest stay trusted.
 4. Write proofs in `libs/{{lib}}/` beside `Model/`, each listed as a `proves` entry of its
    target.
 5. Add difftests in `tests/difftest/`: a fill or the model against the Rust on the same inputs.
 6. Run `scripts/ci_checks.py` before each push.
 7. To bump the source: its new commit in `repos.lock`, `rm -rf vendor/{{name}}`, then
    `extract.py`.
+
+#### Bootstrapped by
+
+[QED-it/rust-fv-tool](https://github.com/QED-it/rust-fv-tool), formal verification of Rust in
+Lean 4.
