@@ -406,6 +406,8 @@ def main() -> int:
         ap.error("--only: no such target(s): " + ", ".join(sorted(unknown)))
 
     print(f"==> {TARGETS_FILE}")
+    # In the job log too: Charon's command line, with --features, is only in its log file.
+    print(f"    cargo features: {', '.join(['default', *run['features']])}")
     for t in run["targets"]:
         mark = "" if not only or t["name"] in only else "  (filtered out)"
         print(f"    {t['name']} ({t['crate']}) -> {t['dest']}{mark}")
