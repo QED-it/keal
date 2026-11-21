@@ -6,7 +6,8 @@ scripts/bootstrap.py: connect a Rust repo to this tool, once, with one target.
 
 Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
 if missing, picks the target, names the Lean library, runs extract.py, then makes README.md and
-CLAUDE.md the project's: their tool-only sections dropped, the README retitled.
+CLAUDE.md the project's: their tool-only sections dropped, the README retitled. Last, the Lean
+build: the Mathlib cache, then `lake build`.
 
 The target, unless --target names one (taken as given): a free, non-generic, `unsafe`-free
 `pub fn` from the crate's src/ that targets.toml's `features` compile in, simplest signature
@@ -455,8 +456,12 @@ def main() -> int:
                    f"`{pin[1][:12]}` with the target `{target}` = `{path}`. `repos.lock` holds the "
                    f"current pin, `targets.toml` the targets.")
 
+    print("==> Mathlib cache, lake build (slow the first time: the Aeneas Lean library)")
+    run(ROOT / "scripts/fetch.sh", "mathlib", stdout=None)
+    run("lake", "build", cwd=ROOT, stdout=None)
+
     print(f"\n==> connected {name}: model in libs/{lib}/Model/{target}/, report in "
-          f"{gap_report.REPORT}\n    next: scripts/setup.sh lean (Mathlib, lake build), commit")
+          f"{gap_report.REPORT}\n    next: commit")
     return 0
 
 

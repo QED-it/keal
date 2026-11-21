@@ -16,15 +16,15 @@ and becomes the verification project. Bootstrapping needs the [Setup](#setup) pr
 git clone -o tool https://github.com/QED-it/rust-fv-tool my-verification && cd my-verification
 git remote set-url --push tool no-push               # pull tool updates, never push there
 scripts/bootstrap.py https://github.com/OWNER/REPO   # or OWNER/REPO; --help for the options
-scripts/setup.sh lean                                # Mathlib cache, lake build
 git add -A && git commit -m "Bootstrap OWNER/REPO"
 git remote add origin <project repo> && git push -u origin main
 ```
 
 `bootstrap.py` runs once. It pins the repo in `repos.lock`, builds Charon and Aeneas if missing
 (`setup.sh toolchain`, ~25m once), picks one target that extracts clean (or takes `--target`),
-names the Lean library after the crate (or `--lib`), then extracts it. `--help` says how the
-target is picked. Next: [After bootstrap](#after-bootstrap).
+names the Lean library after the crate (or `--lib`), extracts it, then fetches the Mathlib cache
+and runs `lake build`. `--help` says how the target is picked. Next:
+[After bootstrap](#after-bootstrap).
 
 ## Pipeline
 
@@ -70,8 +70,8 @@ Works on macOS and Linux. Prerequisites, installed once:
 - GNU `make` >= 4 - the default `make` on Linux; on macOS `brew install make` provides `gmake`.
 - `python` >= 3.11
 
-System libraries (e.g. `gmp` for zarith) are installed by opam through your platform's package
-manager. Then build from the pinned commits:
+System libraries (e.g. `gmp` for zarith) are installed by opam through the platform's package
+manager. A clone of the project builds from the pinned commits:
 
 ```sh
 ./scripts/setup.sh              # both stages, in order
@@ -86,7 +86,13 @@ source: a long build, paid once, as later `lake build`s reuse `.lake/`.
 Before pushing, run the checks CI runs: `scripts/ci_checks.py`.
 
 `git pull tool main` merges later changes from the tool,
-[QED-it/rust-fv-tool](https://github.com/QED-it/rust-fv-tool).
+[QED-it/rust-fv-tool](https://github.com/QED-it/rust-fv-tool). A clone of the project adds the
+`tool` remote once:
+
+```sh
+git remote add tool https://github.com/QED-it/rust-fv-tool
+git remote set-url --push tool no-push               # pull tool updates, never push there
+```
 
 ## Layout
 
@@ -163,7 +169,6 @@ survive branch switches, so the toolchain and Mathlib are built once.
 scripts/setup.sh toolchain                          # once
 git switch -c test/<name> main                      # or off the branch under test
 scripts/bootstrap.py OWNER/REPO                     # jedisct1/rust-ed25519-compact works
-scripts/setup.sh lean
 git add -A && git commit -m "Bootstrap OWNER/REPO"
 git push -u origin test/<name>                      # full CI, from main's warm caches
 ```

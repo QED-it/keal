@@ -82,8 +82,9 @@ def build_env() -> dict:
     # A fresh `-C metadata` per target: incremental data is never reused, only piled up.
     env["CARGO_INCREMENTAL"] = "0"
     # Shims first, as in setup.sh: Charon shells out to a bare `cargo`, and a
-    # Homebrew one is stable and ignores the RUSTUP_TOOLCHAIN Charon set.
-    env["PATH"] = os.pathsep.join([str(Path.home() / ".cargo/bin"), env.get("PATH", "")])
+    # Homebrew one is stable and ignores the RUSTUP_TOOLCHAIN Charon set. elan's for `lake`.
+    shims = [str(Path.home() / d) for d in (".cargo/bin", ".elan/bin")]
+    env["PATH"] = os.pathsep.join([*shims, env.get("PATH", "")])
     # OCaml exception backtraces; the last setting wins.
     env["OCAMLRUNPARAM"] = ",".join(filter(None, [env.get("OCAMLRUNPARAM"), "b=1"]))
     return env
