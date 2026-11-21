@@ -209,7 +209,11 @@ jobs:
       - uses: actions/checkout@v5
 
       # For lint's uvx. Exact tag: astral-sh stopped publishing floating major tags after v7.
+      # Its cache holds ruff at ruff.toml's required-version, so that file keys it: the default
+      # key is Python dependency files, which this repo has none of (a warning on every run).
       - uses: astral-sh/setup-uv@v10.1.0
+        with:
+          cache-dependency-glob: ruff.toml
 
       - name: Static checks
         run: python3 scripts/ci_checks.py targets native-decide lint
