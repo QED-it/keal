@@ -9,7 +9,8 @@ if missing, picks the target, names the Lean library, runs extract.py, then make
 CLAUDE.md the project's: their tool-only sections dropped, the README retitled.
 
 The target, unless --target names one (taken as given): a free, non-generic, `unsafe`-free
-`pub fn` from the crate's src/, simplest signature and shortest body first. Up to 10 are
+`pub fn` from the crate's src/ that targets.toml's `features` compile in, simplest signature
+and shortest body first. Up to 10 are
 extracted in turn until one is clean with no `unsafe` in any crate function Charon translated;
 the first with no axioms (no external dependency) wins, else the one with fewest.
 """
@@ -22,6 +23,7 @@ import subprocess
 import sys
 import textwrap
 import tomllib
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -65,6 +67,9 @@ NOISE = re.compile(r"""//[^\n]*|/\*|r(#*)".*?"\1"""
                    r"""|b?"(?:\\.|[^"\\])*"|b?'(?:\\.[^']*|[^'\\])'""", re.S)
 BLOCK = re.compile(r"/\*|\*/")
 UNSAFE = re.compile(r"\bunsafe\b")
+ATTR = re.compile(r"#\[[^\]]*\]")
+CFG = re.compile(r"#\[\s*cfg\s*\((.*)\)\s*\]", re.S)
+FEATURE = re.compile(r'\bfeature\s*=\s*"([^"]*)"')
 PRIMITIVE = {"bool", "char", "str", "mut", "f32", "f64",
              *(f"{s}{n}" for s in "ui" for n in ("8", "16", "32", "64", "128", "size"))}
 
@@ -81,9 +86,15 @@ def blanked(path: Path) -> str:
     return "".join(out) + text[i:]
 
 
+def spelled(code: str, raw: str) -> list[str]:
+    """The attributes in `code`, a blanked span, as the same span of the source, `raw`, spells
+    them: with the strings a cfg tests."""
+    return [raw[a.start():a.end()] for a in ATTR.finditer(code)]
+
+
 def functions(path: Path) -> list[dict]:
-    """Each `fn` with a body in `path`: brace depth, text."""
-    code = blanked(path)
+    """Each `fn` with a body in `path`: brace depth, text, attributes as spelled."""
+    code, raw = blanked(path), path.read_text()
     fns = []
     for m in re.finditer(r"\bfn\s+(\w+)", code):
         depth, open_ = 0, None
@@ -104,55 +115,122 @@ def functions(path: Path) -> list[dict]:
             "name": m[1],
             "depth": code.count("{", 0, start) - code.count("}", 0, start),
             "prefix": code[start:m.start()],
+            "attrs": spelled(code[start:m.start()], raw[start:m.start()]),
             "sig": code[m.start():open_.start()],
             "body": code[open_.start():end],
         })
     return fns
 
 
-def mod_attrs(src: Path, parts: list[str]) -> list[str]:
-    """The attributes on the `mod` declarations of module `parts` and of each module above it:
-    a `#[cfg]` there gates every fn in the file."""
-    attrs = []
+# --- cfg, three-valued: holds (True), does not (False), not settled by the features (None) --
+
+
+def all3(vals: list) -> bool | None:
+    return False if False in vals else None if None in vals else True
+
+
+def any3(vals: list) -> bool | None:
+    return True if True in vals else None if None in vals else False
+
+
+def predicate(toks: list[str], on: set[str]) -> bool | None:
+    """The cfg predicate at the front of `toks`, consumed. `on` settles `feature`, `test` is off,
+    any other cfg (a platform, `docsrs`) is not settled."""
+    name = toks.pop(0)
+    if toks and toks[0] == "=":
+        value = toks[1].strip('"')
+        del toks[:2]
+        return value in on if name == "feature" else None
+    if not toks or toks[0] != "(":
+        return False if name == "test" else None
+    toks.pop(0)
+    args = []
+    while toks[0] != ")":
+        args.append(predicate(toks, on))
+        if toks[0] == ",":
+            toks.pop(0)
+    toks.pop(0)
+    if name == "not":
+        return None if args[0] is None else not args[0]
+    return all3(args) if name == "all" else any3(args) if name == "any" else None
+
+
+def cfg(attrs: list[str], on: set[str]) -> bool | None:
+    """Whether every `#[cfg(...)]` among `attrs` holds with the features `on`."""
+    vals = []
+    for a in attrs:
+        if m := CFG.fullmatch(a):
+            try:
+                vals.append(predicate(re.findall(r'\w+|"[^"]*"|[(),=]', m[1]), on))
+            except IndexError:  # malformed
+                vals.append(None)
+    return all3(vals)
+
+
+def enabled(manifest: dict, features: list[str]) -> set[str]:
+    """The features of a build with `features`: those, `default`, and all they turn on."""
+    table, on, todo = manifest.get("features", {}), set(), ["default", *features]
+    while todo:
+        if (f := todo.pop()) not in on:
+            on.add(f)
+            todo += [e.split("/")[0] for e in table.get(f, [])
+                     if not e.startswith("dep:") and "?/" not in e]
+    return on
+
+
+def mod_cfg(src: Path, parts: list[str], on: set[str]) -> tuple[bool | None, list[str]]:
+    """Whether module `parts` and each module above it are compiled in with the features `on`,
+    and their `mod` declarations' attributes. One declared twice, under opposite cfgs, is in if
+    either declaration is."""
+    vals, attrs = [], []
     for i, name in enumerate(parts):
         up = src.joinpath(*parts[:i])
         decl = re.compile(rf"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+{name}\s*;")
+        decls = []
         for f in [up / "mod.rs", up.with_suffix(".rs")] if i else [src / "lib.rs", src / "main.rs"]:
             if f.is_file():
-                attrs += [a for m in decl.finditer(blanked(f))
-                          for a in re.findall(r"#\[[^\]]*\]", m[1])]
-    return attrs
+                code, raw = blanked(f), f.read_text()
+                decls += [spelled(m[1], raw[m.start(1):m.end(1)]) for m in decl.finditer(code)]
+        if decls:
+            vals.append(any3([cfg(d, on) for d in decls]))
+            attrs += [a for d in decls for a in d]
+    return all3(vals), attrs
 
 
-def candidates(crate: Path) -> list[str]:
-    """The crate's free, non-generic, `unsafe`-free `pub fn` paths, simplest first."""
-    src, ranked = crate / "src", []
+def candidates(crate: Path, on: set[str]) -> tuple[list[str], Counter]:
+    """The crate's free, non-generic, `unsafe`-free `pub fn` paths the features `on` compile in,
+    simplest first; and per feature not in `on`, how many more would be in with it."""
+    src, ranked, off = crate / "src", [], Counter()
     for path in sorted(src.rglob("*.rs")):
         parts = list(path.relative_to(src).with_suffix("").parts)
         if parts[0] == "bin":
             continue
         if parts[-1] == "mod" or parts in (["lib"], ["main"]):
             parts.pop()
-        outer = mod_attrs(src, parts)
+        outer, outer_attrs = mod_cfg(src, parts, on)
         for f in functions(path):
-            attrs = outer + re.findall(r"#\[[^\]]*\]", f["prefix"])
-            quals = re.sub(r"#\[[^\]]*\]", "", f["prefix"]).split()
+            quals = ATTR.sub("", f["prefix"]).split()
             if (f["depth"] or quals not in (["pub"], ["pub", "const"])
                     or UNSAFE.search(f["prefix"] + f["sig"] + f["body"])
-                    or any("test" in a for a in attrs)
+                    or any("test" in a for a in ATTR.findall(f["prefix"]) if not CFG.fullmatch(a))
                     or re.match(r"fn\s+\w+\s*<", f["sig"])
                     or re.search(r"\b(impl|dyn)\b|\*\s*(const|mut)\b", f["sig"])):
                 continue
-            # cfg-gated last, the fn or a module it is in (the feature may be off: Charon
-            # builds the default features), then named types in the signature
-            # (parameter names and lifetimes dropped), then code length, comments and
-            # whitespace left out.
+            value = all3([outer, cfg(f["attrs"], on)])
+            if value is False:  # compiled out; counted if the features it names put it in
+                more = on | {n for a in outer_attrs + f["attrs"] for n in FEATURE.findall(a)}
+                if all3([mod_cfg(src, parts, more)[0], cfg(f["attrs"], more)]) is not False:
+                    off.update(more - on)
+                continue
+            # A cfg the features do not settle (a platform, `docsrs`) last, then named types in
+            # the signature (parameter names and lifetimes dropped), then code length, comments
+            # and whitespace left out.
             types = re.sub(r"\bfn\s+\w+|'\w+|\b\w+\s*:(?!:)", " ", f["sig"])
-            score = (any(a.startswith("#[cfg(") for a in attrs),
+            score = (value is None,
                      len(set(re.findall(r"[A-Za-z_]\w*", types)) - PRIMITIVE),
                      len("".join(f["body"].split())))
             ranked.append((score, "::".join(["crate", *parts, f["name"]])))
-    return [p for _, p in sorted(ranked)]
+    return [p for _, p in sorted(ranked)], off
 
 
 def unsafe_items(llbc: Path, ws: Path) -> list[str]:
@@ -342,8 +420,13 @@ def main() -> int:
             if not extract.MODULE_NAME.fullmatch(target):
                 sys.exit(f"--target: {target!r} is not a Lean module name, [A-Z][A-Za-z0-9]*")
         else:
-            paths = candidates(crate)
+            on = enabled(manifest, extract.parse_targets()["features"])
+            paths, off = candidates(crate, on)
             print(f"==> pick a target: {len(paths)} candidate(s), up to {TRIES} tried")
+            if off:
+                print("    not tried, behind features not enabled: "
+                      + ", ".join(f"{n} ({k})" for n, k in sorted(off.items()))
+                      + "; targets.toml `features` enables them")
             best = try_targets(paths, write, ws)
             if not best:
                 sys.exit(f"no candidate extracted clean and unsafe-free: pass --target "

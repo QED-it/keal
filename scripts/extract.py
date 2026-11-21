@@ -107,7 +107,13 @@ def check_keys(where: str, table: dict, allowed: set):
 def parse_targets() -> dict:
     """targets.toml -> the run.json skeleton: its validated targets."""
     data = tomllib.loads((ROOT / TARGETS_FILE).read_text())
-    check_keys(TARGETS_FILE, data, {"defaults", "target"})
+    check_keys(TARGETS_FILE, data, {"features", "defaults", "target"})
+    # One feature set for every target: names cargo joins with commas, so none in a name.
+    features = data.get("features", [])
+    if not isinstance(features, list) or not all(
+            isinstance(f, str) and re.fullmatch(r"[^\s,]+", f) for f in features):
+        sys.exit(f'{TARGETS_FILE}: features is a list of cargo feature names, e.g. ["std"]')
+    cargo = ["--features", ",".join(features)] if features else []
     defaults = data.get("defaults", {})
     check_keys(f"{TARGETS_FILE} [defaults]", defaults, TARGET_KEYS)
     targets, seen = [], set()
@@ -147,10 +153,10 @@ def parse_targets() -> dict:
                 args += ["--" + key, p]
 
         # `dest` is derived, not declared, so it and the module path cannot disagree.
-        targets.append(t | {"dest": f"{LIB_DIR}/{MODEL_DIR}/{name}", "args": args})
+        targets.append(t | {"dest": f"{LIB_DIR}/{MODEL_DIR}/{name}", "args": args, "cargo": cargo})
 
     check_patch_dirs(seen, pinned)
-    return {"targets": targets}
+    return {"features": features, "targets": targets}
 
 
 # --- patches --------------------------------------------------------------
@@ -251,12 +257,13 @@ def extract_one(t, out, aeneas, env):
     llbc.unlink(missing_ok=True)
     shutil.rmtree(dest, ignore_errors=True)
 
-    # `-- --locked`: the crate graph must resolve exactly as the committed Cargo.lock.
+    # `-- --locked`: the crate graph must resolve exactly as the committed Cargo.lock; it lists
+    # every optional dependency, so `--features` resolves within it.
     # `--sysroot=default`: skip Charon's full-MIR sysroot; std is opaque for every target.
     crc = run_tool(
         [str(CHARON), "cargo", "--preset=aeneas", "--sysroot=default"]
         + t["args"]
-        + ["--dest-file", str(llbc), "--", "--locked"],
+        + ["--dest-file", str(llbc), "--", "--locked", *t["cargo"]],
         out / f"charon-{name}.log",
         env,
         cwd=ROOT / "vendor" / t["repo"] / t["crate"],

@@ -12,6 +12,10 @@
 #   *_extra         appended to whichever list applies
 #   proves          { theorem, item } pairs, listed in the report's theorem coverage
 
+# Cargo features the crate is built with, beside its default ones: one set, for every target.
+# Empty, the defaults only; name a feature (e.g. ["zsa-issuance"]) to translate items behind it.
+features = []
+
 [defaults]
 # The standard library stays opaque, so only the source's own code is translated. Add the
 # source's dependency crates here (`<crate>::_`) to keep them out too.
