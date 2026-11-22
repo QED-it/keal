@@ -6,6 +6,7 @@
 </p>
 
 <h1 align="center">Keal</h1>
+<p align="center"><code>/kiːl/</code>, like "keel"</p>
 
 <p align="center"><strong>Formal verification of Rust in Lean 4</strong></p>
 
@@ -15,10 +16,9 @@
 
 **Keal = keel + Lean.** A keel is the spine of a ship: it runs the full length of the hull, holds
 the frames together and keeps the vessel upright. It sits below the waterline, out of sight, and
-nothing ships without one. Lean is where the proofs live. Keal is the keel of a Rust
+nothing ships without one. Keal is the keel of a Rust
 verification project, built in Lean: it ties the source, the extraction toolchain, the Lean
-model and the proofs into one structure that stays true as the code moves. Say it like "keel";
-the spelling is ours.
+model and the proofs into one structure that stays true as the code moves.
 
 Keal is a reproducible pipeline that translates Rust to Lean 4 for proofs about the source
 itself: Charon lowers Rust to LLBC (borrows made explicit), Aeneas turns LLBC into pure Lean
