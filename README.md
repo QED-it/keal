@@ -92,8 +92,9 @@ git remote add origin <project repo> && git push -u origin main
 `keal bootstrap` runs once. It pins the repo in `repos.lock`, builds Charon and Aeneas if missing
 or stale (`keal setup toolchain`, ~25m once), picks one target that extracts clean (or takes
 `--target`), names the Lean library after the crate (or `--lib`), extracts it, then fetches the
-Mathlib cache and runs `lake build`. `--help` says how the target is picked. Next:
-[After bootstrap](README-post-bootstrap.md#after-bootstrap).
+Mathlib cache and runs `lake build`. `--help` says how the target is picked.
+
+**Next: [After bootstrap →](README-post-bootstrap.md#after-bootstrap)**
 
 ## The `keal` command
 
