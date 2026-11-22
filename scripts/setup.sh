@@ -10,6 +10,10 @@
 # vendor/charon/rust-toolchain and OPAM_REPO_SHA. Prerequisites: rustup, elan, opam, GNU make 4.
 set -euo pipefail
 
+# The header comment above is the help text.
+help() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
+case "${1:-}" in -h | --help) help; exit 0 ;; esac
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 OPAM_REPO=git+https://github.com/ocaml/opam-repository

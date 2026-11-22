@@ -6,6 +6,10 @@
 #   mathlib ... the Mathlib oleans our sources and the Aeneas backend import
 set -euo pipefail
 
+# The header comment above is the help text.
+help() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
+case "${1:-}" in -h | --help) help; exit 0 ;; esac
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENDOR="$ROOT/vendor"
 AENEAS_LEAN="$VENDOR/aeneas/backends/lean"

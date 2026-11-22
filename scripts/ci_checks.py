@@ -9,6 +9,7 @@ With names, only those checks (CI runs each where it belongs, so the cheap ones 
 none, all of them. Stops at the first failing check, with exit 1.
 """
 
+import argparse
 import difflib
 import shutil
 import subprocess
@@ -109,7 +110,17 @@ CHECKS = {
 
 def main() -> int:
     sys.stdout.reconfigure(line_buffering=True)  # in order with the tools' output when piped (CI)
-    names = sys.argv[1:] or list(CHECKS)
+    width = max(map(len, CHECKS))
+    ap = argparse.ArgumentParser(
+        description="Run the repo-wide checks CI runs: the named ones, or with no name all of "
+        "them, in the order below. Stops at the first failing check, with exit 1.",
+        epilog="checks:\n" + "\n".join(f"  {n:<{width}}  {' '.join(fn.__doc__.split())}"
+                                        for n, fn in CHECKS.items()),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    # Not `choices`: an unknown name keeps its one-line error.
+    ap.add_argument("checks", nargs="*", metavar="check", help="a check to run (default: all)")
+    names = ap.parse_args().checks or list(CHECKS)
     unknown = [n for n in names if n not in CHECKS]
     if unknown:
         print(f"unknown check: {' '.join(unknown)} (one of: {' '.join(CHECKS)})", file=sys.stderr)

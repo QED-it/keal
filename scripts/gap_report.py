@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Write docs/gap-report.md from the extraction run in OUT_DIR: gap_report.py OUT_DIR.
+"""Write docs/gap-report.md from the extraction run in OUT_DIR: keal gap-report OUT_DIR.
 
 Every figure comes from run.json's exit codes, the files on disk or the llbc's `has_errors`;
 the tool logs are never read. extract.py imports the verdict from here.
 """
 
+import argparse
 import contextlib
 import json
 import re
@@ -175,9 +176,15 @@ def format_target(rec: dict) -> str:
 
 
 def main(out_dir=None) -> int:
-    if out_dir is None and len(sys.argv) != 2:
-        sys.exit("usage: keal gap-report OUT_DIR")
-    out = Path(out_dir or sys.argv[1]).resolve()
+    if out_dir is None:  # run as a command; extract.py passes its own
+        ap = argparse.ArgumentParser(
+            description=f"Re-render {REPORT} from a finished extraction run: its {RUN_FILE}, "
+            "llbcs and generated Lean. The tool logs are not read.")
+        ap.add_argument("out_dir", metavar="OUT_DIR",
+                        help=f"the run's work dir, holding {RUN_FILE} (keal extract's default: "
+                        "extractions)")
+        out_dir = ap.parse_args().out_dir
+    out = Path(out_dir).resolve()
     if not (out / RUN_FILE).exists():
         sys.exit(f"{out}: no {RUN_FILE}: no extraction finished there")
 
