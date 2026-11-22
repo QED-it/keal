@@ -17,9 +17,15 @@
 features = []
 
 [defaults]
+repo = "rust-ed25519-compact"
+crate = "."
 # The standard library stays opaque, so only the source's own code is translated. Add the
 # source's dependency crates here (`<crate>::_`) to keep them out too.
 opaque = ["core::_", "alloc::_", "std::_"]
 # ADTs the code constructs or matches on (`?` reads ControlFlow); else Aeneas aborts or drops.
 include = ["core::option::Option", "core::result::Result", "core::ops::range::_",
            "core::marker::PhantomData", "core::ops::control_flow::ControlFlow"]
+
+[[target]]
+name = "Load3i"
+start_from = ["crate::field25519::load_3i"]
