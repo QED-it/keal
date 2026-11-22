@@ -50,10 +50,12 @@ def main() -> int:
     args = sys.argv[1:]
     root = find_root()
     # Another project: hand over to its own, pinned, keal before reading the command, so its
-    # command list and help apply, not this copy's.
-    if root is not None and root / "scripts" != HERE:
-        target = root / "scripts" / "keal.py"
-        os.execv(sys.executable, [sys.executable, str(target), *args])
+    # command list and help apply, not this copy's. Both sides resolved: a symlinked scripts/
+    # would otherwise re-exec this same file forever.
+    if root is not None:
+        target = (root / "scripts" / "keal.py").resolve()
+        if target != Path(__file__).resolve():
+            os.execv(sys.executable, [sys.executable, str(target), *args])
 
     if not args or args[0] in ("-h", "--help", "help"):
         usage()
