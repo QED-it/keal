@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Usage: setup.sh [toolchain|lean] - with none, both. After a repos.lock change,
+# Usage: keal setup [toolchain|lean] - with none, both. After a repos.lock change,
 # rm -rf the bumped vendor/ repos, then re-run.
 #   toolchain ... vendor/ and the Charon + Aeneas binaries; CI runs only this. Rebuilds only a
 #                 stale binary, then deletes its build tree (GBs). KEEP_BUILD=1 keeps the trees,
 #                 for incremental rebuilds while iterating on a patches/pre/ patch
 #   lean ........ the Mathlib oleans, every target extracted into libs/, then `lake build`;
-#                 needs a target: run scripts/bootstrap.py first
+#                 needs a target: run keal bootstrap first
 # Every input is pinned: repos.lock, the upstream Cargo.locks (cargo --locked), lean-toolchain,
 # vendor/charon/rust-toolchain and OPAM_REPO_SHA. Prerequisites: rustup, elan, opam, GNU make 4.
 set -euo pipefail
@@ -136,6 +136,6 @@ case "${1:-}" in
   toolchain) setup_toolchain ;;
   lean) setup_lean ;;
   "") setup_toolchain; setup_lean ;;
-  *) echo "usage: $0 [toolchain|lean]" >&2; exit 2 ;;
+  *) echo "usage: keal setup [toolchain|lean]" >&2; exit 2 ;;
 esac
 report_unused_lean

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-scripts/bootstrap.py: connect a Rust repo to this tool, once, with one target.
+scripts/bootstrap.py: connect a Rust repo to Keal, once, with one target.
 
-    scripts/bootstrap.py URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
+    keal bootstrap URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
 
 Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
 if missing or stale, picks the target, names the Lean library, runs extract.py, then makes the
@@ -41,7 +41,7 @@ ROOT_LEAN = "-- The `{lib}` root; lakefile.toml says why it imports no `Model/` 
 README, CLAUDE_MD = ROOT / "README.md", ROOT / "CLAUDE.md"
 # The project's README: bootstrap fills its `{{key}}` placeholders and makes it README.md.
 POST_README, PLACEHOLDER = ROOT / "README-post-bootstrap.md", re.compile(r"\{\{(\w+)\}\}")
-# As the first line under a `## ` heading of CLAUDE.md, marks the section as the tool's own:
+# As the first line under a `## ` heading of CLAUDE.md, marks the section as Keal's own:
 # bootstrap drops it whole, whatever its heading or text.
 TOOL_ONLY = re.compile(r"\s*<!--\s*tool[ -]only\b", re.I)
 
@@ -364,7 +364,7 @@ def main() -> int:
     name = url.rstrip("/").removesuffix(".git").rsplit("/", 1)[-1]
     bare = TARGETS.read_text()
     if tomllib.loads(bare).get("target") or extract.lock_names() - TOOLCHAIN - {name}:
-        sys.exit("already bootstrapped: start from a fresh clone of the tool")
+        sys.exit("already bootstrapped: start from a fresh clone of Keal")
     if name in TOOLCHAIN:
         sys.exit(f"{name!r} is a toolchain repo")
 

@@ -1,6 +1,6 @@
 # Commands
 
-`python scripts/extract.py --only <Target>` stages the editable tree
+`keal extract --only <Target>` stages the editable tree
 `extractions/<Lib>/Model/<Target>/`: what post-patches apply to (`git apply -p1` there) and
 what gets scanned and synced. Logs: `extractions/{charon,aeneas}-<Target>.log`.
 
@@ -12,7 +12,7 @@ new diagnostic". `extractions/` is gitignored.
 
 ```sh
 L=<Lib> T=<Target>
-python scripts/extract.py --only $T
+keal extract --only $T
 mkdir -p extractions/.control && cp -r extractions/$L/Model/$T extractions/.control/$T
 ```
 
@@ -37,8 +37,8 @@ heading. Names and order as for pre
 P=patches/post/<name>.patch
 diff -u -L a/Funs.lean -L b/Funs.lean \
   extractions/.control/$T/Funs.lean extractions/$L/Model/$T/Funs.lean >> $P
-python scripts/extract.py --dry-run   # seconds, no toolchain: also post `Targets:`
-python scripts/extract.py --only $T
+keal extract --dry-run   # seconds, no toolchain: also post `Targets:`
+keal extract --only $T
 ```
 
 A post-patch that does not apply aborts the run: our own breakage, not a translation gap.

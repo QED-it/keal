@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 scripts/ci_checks.py: the repo-wide checks CI runs (.github/workflows/lean.yml), so a local run
-fails where CI would. Run after an extraction (setup.sh or extract.py).
+fails where CI would. Run after an extraction (keal setup or keal extract).
 
-    scripts/ci_checks.py [check ...]
+    keal check [check ...]
 
 With names, only those checks (CI runs each where it belongs, so the cheap ones fail fast); with
 none, all of them. Stops at the first failing check, with exit 1.
@@ -63,7 +63,7 @@ def native_decide() -> bool:
 
 
 def lint() -> bool:
-    """ruff on scripts/, at ruff.toml's required-version (needs uv)."""
+    """ruff on scripts/, keal.py included, at ruff.toml's required-version (needs uv)."""
     version = tomllib.loads((ROOT / "ruff.toml").read_text())["required-version"]
     return run("uvx", "--from", f"ruff{version}", "ruff", "check", "scripts/")
 

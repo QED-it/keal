@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: fetch.sh repos | mathlib
+# Usage: keal fetch repos | mathlib
 #   repos ..... vendor/: the repos.lock commits, shallow, with patches/pre/<name>/ applied. Clones
 #               only a missing checkout (one off its pin would lose its builds to a re-clone) and
 #               resets the rest, dropping edits to tracked files.
@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENDOR="$ROOT/vendor"
 AENEAS_LEAN="$VENDOR/aeneas/backends/lean"
 
-usage() { echo "usage: $0 repos | mathlib" >&2; exit 2; }
+usage() { echo "usage: keal fetch repos | mathlib" >&2; exit 2; }
 
 # The reset drops the last run's patches but keeps untracked builds. `git apply` is
 # all-or-nothing; --index stages new files too, so `git reset --hard` undoes every patch.
@@ -75,7 +75,7 @@ list_mathlib_imports() {
 fetch_mathlib() {
   export PATH="$HOME/.elan/bin:$PATH"
   if [ ! -d "$AENEAS_LEAN" ]; then
-    echo "error: $AENEAS_LEAN is missing: run scripts/fetch.sh repos first" >&2
+    echo "error: $AENEAS_LEAN is missing: run keal fetch repos first" >&2
     exit 1
   fi
 

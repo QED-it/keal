@@ -23,7 +23,7 @@ Every `extract.py` run resets `vendor/` to its pin plus the committed pre-patche
 (`fetch.sh repos`). `--local` skips that, so the edit survives.
 
 ```sh
-python scripts/extract.py --only <Target> --local
+keal extract --only <Target> --local
 (cd vendor/<repo>/<crate> && cargo test --locked)
 ```
 
@@ -40,8 +40,8 @@ mkdir -p extractions/.control/$(dirname $F) && cp $R/$F extractions/.control/$F
 # edit $R/$F, write the heading to $P, then append the diff
 P=patches/pre/<repo>/<name>.patch
 diff -u -L a/$F -L b/$F extractions/.control/$F $R/$F >> $P
-python scripts/extract.py --dry-run         # seconds, no toolchain: layout, `Gap:` lines
-python scripts/extract.py --only <Target>   # fetch.sh repos applies the patch
+keal extract --dry-run         # seconds, no toolchain: layout, `Gap:` lines
+keal extract --only <Target>   # keal fetch repos applies the patch
 ```
 
 Patch names: `[a-z0-9][a-z0-9._-]*`, applied in sorted order, so a new one sorts after any

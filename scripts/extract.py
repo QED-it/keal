@@ -3,7 +3,7 @@
 scripts/extract.py: Run the source under verification through Charon + Aeneas, sync the
 model into libs/, and regenerate the translation-gap inventory.
 
-    scripts/extract.py [OUT_DIR] [options]
+    keal extract [OUT_DIR] [options]
 
 PIPELINE
 --------
@@ -425,7 +425,7 @@ def main() -> int:
 
     for p in (CHARON, AENEAS):
         if not p.exists():
-            print(f"missing {p}: run scripts/setup.sh toolchain first", file=sys.stderr)
+            print(f"missing {p}: run keal setup toolchain first", file=sys.stderr)
             return 1
 
     out = Path(args.out_dir).resolve()

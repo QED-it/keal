@@ -176,7 +176,7 @@ def format_target(rec: dict) -> str:
 
 def main(out_dir=None) -> int:
     if out_dir is None and len(sys.argv) != 2:
-        sys.exit("usage: gap_report.py OUT_DIR")
+        sys.exit("usage: keal gap-report OUT_DIR")
     out = Path(out_dir or sys.argv[1]).resolve()
     if not (out / RUN_FILE).exists():
         sys.exit(f"{out}: no {RUN_FILE}: no extraction finished there")
