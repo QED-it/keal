@@ -179,10 +179,13 @@ jobs:
 
   # Keal's own main stays bare: a test/ branch, or any bootstrapped one, never merges into
   # it. Named for the rule, which is what a PR's check list shows. Projects made from
-  # Keal are other repos, so it skips them.
+  # Keal are other repos, so it skips them. QED-it/rust-fv-tool is Keal's name until the repo
+  # rename: drop it then.
   bare-main:
     name: test/* never merges into main
-    if: github.repository == 'QED-it/keal' && (github.base_ref || github.ref_name) == 'main'
+    if: >-
+      contains(fromJSON('["QED-it/keal", "QED-it/rust-fv-tool"]'), github.repository)
+      && (github.base_ref || github.ref_name) == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
