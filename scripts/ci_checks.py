@@ -109,6 +109,9 @@ CHECKS = {
 
 def main() -> int:
     sys.stdout.reconfigure(line_buffering=True)  # in order with the tools' output when piped (CI)
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        print(__doc__.strip(), f"\nChecks, in run order: {' '.join(CHECKS)}.", sep="\n")
+        return 0
     names = sys.argv[1:] or list(CHECKS)
     unknown = [n for n in names if n not in CHECKS]
     if unknown:

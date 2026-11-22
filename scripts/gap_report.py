@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write docs/gap-report.md from the extraction run in OUT_DIR: gap_report.py OUT_DIR.
+"""Write docs/gap-report.md from the extraction run in OUT_DIR: keal gap-report OUT_DIR.
 
 Every figure comes from run.json's exit codes, the files on disk or the llbc's `has_errors`;
 the tool logs are never read. extract.py imports the verdict from here.
@@ -175,6 +175,9 @@ def format_target(rec: dict) -> str:
 
 
 def main(out_dir=None) -> int:
+    if out_dir is None and sys.argv[1:] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
     if out_dir is None and len(sys.argv) != 2:
         sys.exit("usage: keal gap-report OUT_DIR")
     out = Path(out_dir or sys.argv[1]).resolve()
