@@ -48,6 +48,13 @@ def usage(out=sys.stdout) -> None:
 
 def main() -> int:
     args = sys.argv[1:]
+    root = find_root()
+    # Another project: hand over to its own, pinned, keal before reading the command, so its
+    # command list and help apply, not this copy's.
+    if root is not None and root / "scripts" != HERE:
+        target = root / "scripts" / "keal.py"
+        os.execv(sys.executable, [sys.executable, str(target), *args])
+
     if not args or args[0] in ("-h", "--help", "help"):
         usage()
         return 0
@@ -56,14 +63,9 @@ def main() -> int:
         print(f"keal: unknown command {cmd!r}\n", file=sys.stderr)
         usage(sys.stderr)
         return 2
-
-    root = find_root()
     if root is None:
         sys.exit(f"keal: not inside a Keal project (no targets.toml + scripts/keal.py at or "
                  f"above {Path.cwd()})")
-    if root / "scripts" != HERE:  # another project: hand over to its own, pinned, keal
-        target = root / "scripts" / "keal.py"
-        os.execv(sys.executable, [sys.executable, str(target), *args])
 
     script = HERE / COMMANDS[cmd][0]
     if script.suffix == ".sh":
