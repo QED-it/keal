@@ -33,6 +33,9 @@ import gap_report
 
 ROOT = extract.ROOT
 LOCK, TARGETS, LAKEFILE = ROOT / "repos.lock", ROOT / extract.TARGETS_FILE, ROOT / "lakefile.toml"
+MANIFEST = ROOT / "lake-manifest.json"
+# The bare Lake package name; a bootstrap prefixes the source repo's.
+PACKAGE = "verification"
 TOOLCHAIN = {"aeneas", "charon"}  # repos.lock's other entries
 TRIES = 10  # candidates extracted before giving up
 TRIALS = ROOT / "extractions/bootstrap"  # their work dir
@@ -363,6 +366,7 @@ def main() -> int:
         url = f"https://github.com/{url}"
     name = url.rstrip("/").removesuffix(".git").rsplit("/", 1)[-1]
     bare = TARGETS.read_text()
+    bare_lake = {f: f.read_text() for f in (LAKEFILE, MANIFEST)}
     if tomllib.loads(bare).get("target") or extract.lock_names() - TOOLCHAIN - {name}:
         sys.exit("already bootstrapped: start from a fresh clone of Keal")
     if name in TOOLCHAIN:
@@ -427,7 +431,13 @@ def main() -> int:
         write(target, path)
 
         print(f"==> library {lib}, target {target} = {path}")
-        LAKEFILE.write_text(LAKEFILE.read_text().replace(f'"{gap_report.LIB}', f'"{lib}'))
+        # The package after the source repo, kept to name characters (a repo may have dots).
+        package = re.sub(r"[^A-Za-z0-9_-]", "-", name) + f"-{PACKAGE}"
+        LAKEFILE.write_text(LAKEFILE.read_text().replace(f'"{gap_report.LIB}', f'"{lib}')
+                            .replace(f'name = "{PACKAGE}"', f'name = "{package}"', 1))
+        # The manifest records the package name too: renamed with it, so neither goes stale.
+        MANIFEST.write_text(MANIFEST.read_text().replace(f'"name": "{PACKAGE}"',
+                                                         f'"name": "{package}"', 1))
         (ROOT / "libs").mkdir(exist_ok=True)
         (ROOT / "libs" / f"{lib}.lean").write_text(ROOT_LEAN.format(lib=lib))
         run(sys.executable, ROOT / "scripts/extract.py", stdout=None)
@@ -436,6 +446,9 @@ def main() -> int:
             sys.exit(f"{path}: no model, see {gap_report.REPORT}: pass another --target")
     except BaseException:
         TARGETS.write_text(bare)
+        # And the names, so a rerun finds the bare ones to replace.
+        for f, text in bare_lake.items():
+            f.write_text(text)
         raise
     # The templates' axioms as the first fills, so `lake build` runs.
     for tpl in model.glob("*External_Template.lean"):

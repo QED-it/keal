@@ -1,5 +1,5 @@
 # The differential tests' Rust halves, a [[bin]] per test directory, each run by
-# `scripts/ci_checks.py difftest`. It seeds Cargo.lock (unversioned) from the source's, so the
+# `keal check difftest`. It seeds Cargo.lock (unversioned) from the source's, so the
 # crates the source uses are at its versions. A test adds, e.g.:
 #
 #   [[bin]]

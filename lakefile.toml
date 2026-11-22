@@ -1,3 +1,4 @@
+# The Lake package: `keal bootstrap` names it <source repo>-verification.
 name = "verification"
 # The generated Lean is gitignored but the fills and proofs import it: extract before building.
 defaultTargets = ["Verification"]
@@ -6,7 +7,7 @@ defaultTargets = ["Verification"]
 name = "aeneas"
 path = "vendor/aeneas/backends/lean"
 
-# The library, libs/<Lib>/: scripts/bootstrap.py names it after the source crate. `.*` builds
+# The library, libs/<Lib>/: `keal bootstrap` names it after the source crate. `.*` builds
 # the root module and every submodule (`.+` would skip the root), the per-target models
 # included, which the root cannot import: two targets may declare the same external names.
 [[lean_lib]]
@@ -19,7 +20,7 @@ leanOptions = { autoImplicit = false }
 allowNonModules = true
 
 # The differential tests' shared Lean helpers. Not a default target: `lake lean` builds it
-# for each test's Lean half (`scripts/ci_checks.py difftest`).
+# for each test's Lean half (`keal check difftest`).
 [[lean_lib]]
 name = "DiffTest"
 srcDir = "tests/difftest"
