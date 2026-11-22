@@ -1,7 +1,8 @@
-# Rust -> Lean verification
+# Keal
 
-Formal verification (Lean 4) of Rust code translated by Charon + Aeneas. The project's README
-covers the pipeline, `keal bootstrap` connects the source repo.
+The `keal` command: Charon + Aeneas orchestrated for Rust -> Lean 4 verification. `src/keal/` is
+the package, `src/keal/template/` the files `keal bootstrap` writes into a new project (a
+`dot-` prefix there stands for a leading `.`). The README covers both.
 
 ## Working style
 
@@ -12,27 +13,22 @@ Plain ASCII punctuation in all prose and docs: `-` not an em dash, `->` not an a
 Never add a `Co-Authored-By` trailer or any Claude/AI attribution to commits or PRs.
 
 ## Testing
-<!-- tool only: `keal bootstrap` drops this section -->
 
-`main` is bare Keal: never bootstrap it. Test with a clean bootstrap on a fresh,
-never-merged `test/<name>` branch, then clean up: README "Developing Keal".
-
-## Scripts
-
-`keal --help` lists the commands, `scripts/README.md` maps them to the scripts. `scripts/*.py` have no dependencies beyond the
-stdlib. Lint config is `ruff.toml`; CI runs the same check. After heavy edits, lint with ruff
-(via `uvx`, so nothing is installed):
+`pip install -e .` once, then:
 
 ```sh
-./keal check lint
+python -m unittest discover tests
 ```
 
-## Extraction
+The tests need no toolchain. A change to the pipeline itself is tested end to end with a
+bootstrap in a scratch directory outside this repo: README "Developing Keal".
 
-`vendor/` is unversioned and outlives branch switches. `keal fetch repos` (run by `keal extract`)
-resets each repo to its pin and re-applies `patches/pre/`, but untracked files survive. After
-switching branches, check `git -C vendor/<repo> status --short`: patches are staged; any `??` or
-unstaged edit is a leftover.
+## Code
 
-`docs/gap-report.md` is the inventory of what did not translate, written by `keal extract`;
-commit only a full run's. Closing a gap: the `extract-pre` skill, `extract-post` as fallback.
+`src/keal/README.md` maps the commands to the modules. `src/keal/*.py` have no dependencies
+beyond the stdlib. Lint config is `ruff.toml`; CI runs the same check. After heavy edits, lint
+with ruff (via `uvx`, so nothing is installed):
+
+```sh
+uvx --from 'ruff==0.16.7' ruff check src tests
+```

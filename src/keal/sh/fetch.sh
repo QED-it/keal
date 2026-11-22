@@ -10,7 +10,8 @@ set -euo pipefail
 help() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
 case "${1:-}" in -h | --help) help; exit 0 ;; esac
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# The project, from keal (keal/project.py).
+ROOT="${KEAL_ROOT:?keal: not inside a Keal project (run this as keal fetch, in one)}"
 VENDOR="$ROOT/vendor"
 AENEAS_LEAN="$VENDOR/aeneas/backends/lean"
 

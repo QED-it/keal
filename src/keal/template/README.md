@@ -53,32 +53,27 @@ Works on macOS and Linux. Prerequisites, installed once:
   (OCaml 5.3.0) whose only repository is a pinned opam-repository commit, so the resolved
   package set cannot drift. Projects on the same pin share it.
 - GNU `make` >= 4 - the default `make` on Linux; on macOS `brew install make` provides `gmake`.
-- `python` >= 3.11
+- `python` >= 3.11, and `keal` itself: see [Keal](https://github.com/QED-it/keal#install).
 
 System libraries (e.g. `gmp` for zarith) are installed by opam through the platform's package
 manager. A clone of the project builds from the pinned commits:
 
 ```sh
-ln -s "$PWD/keal" ~/.local/bin/keal   # once per machine: `keal` on PATH (any PATH dir)
 keal setup              # both stages, in order
 keal setup toolchain    # 1. fetch vendor/, build Charon + Aeneas (Rust + OCaml)
 keal setup lean         # 2. Mathlib cache, extraction, lake build
 ```
 
-`keal` runs the copy of whichever project it is called in, at that project's pins;
-`keal --help` lists its commands.
+`keal` is installed once per machine and works on whichever project it is called in, at that
+project's pins; `keal --help` lists its commands.
 
 Stage 2 needs stage 1's `vendor/aeneas` (a Lake path dependency) and binaries. It fetches only
 the Mathlib oleans the sources import, then compiles the Aeneas Lean library from source: a long
 build, paid once, as later `lake build`s reuse `.lake/`.
 
-`git pull keal main` merges Keal's updates into the project. A clone of the project adds the
-`keal` remote once:
-
-```sh
-git remote add keal https://github.com/QED-it/keal
-git remote set-url --push keal no-push               # pull Keal updates, never push there
-```
+The project holds no copy of Keal: an update is a newer `keal` installed. The files `keal
+bootstrap` wrote here (the lakefile, the CI workflow, the skills) are the project's from then
+on.
 
 ## Layout
 
@@ -91,7 +86,7 @@ libs/<Lib>/Model/<Target>/ Aeneas output (gitignored) + hand-written *External.l
 tests/difftest/            differential tests: a Lean half and a Rust half per test
 extractions/               work dir: llbcs, logs, run.json, staged Lean (gitignored)
 docs/gap-report.md         the gap inventory (committed; review it in the diff)
-keal, scripts/             the pipeline: `keal COMMAND`; scripts/README.md maps them
+.github/workflows/keal.yml CI: installs keal, then extraction, the checks and `lake build`
 ```
 
 More targets go in `targets.toml` by hand. Target names are Lean module components - CamelCase,
@@ -117,7 +112,8 @@ A run writes its work files to `extractions/`, copies each usable model into
 `libs/{{lib}}/Model/<Target>/`, leaving hand-written files there untouched, and writes the
 inventory to `docs/gap-report.md`. A partial or `--local` run's inventory is marked not for
 commit; CI checks the committed one against a full run. The pipeline's only edits to generated
-code are the post-patches and one linter option (`sync_dest` in `scripts/extract.py`).
+code are the post-patches and one linter option, `linter.style.nameCheck`, turned off in
+`Types.lean` and `Funs.lean`.
 
 ## What a run records
 
@@ -183,7 +179,7 @@ The fixed flags, and why:
 | `-print-error-emitters`, `-print-error-diagnostics` | each error names the part of Aeneas that raised it |
 
 `keal extract --aeneas-args '...'` adds Aeneas flags for debugging; they show on the first line
-too. `scripts/extract.py` sets, for every tool and every run: `CARGO_INCREMENTAL=0`,
+too. `keal extract` sets, for every tool and every run: `CARGO_INCREMENTAL=0`,
 `OCAMLRUNPARAM=b=1` (OCaml backtraces), `~/.cargo/bin` and `~/.elan/bin` first on `PATH`, stdin
 from `/dev/null`, and a 64 MB stack (`ulimit -s 65520`), which Charon needs. The rest of the
 environment is the shell's.
@@ -199,7 +195,7 @@ Pinned, each by a file in the repo:
 | the source's dependencies | its `Cargo.lock` and `cargo --locked` (a pre-patch adds the lockfile when the source tracks none) |
 | the cargo features | `targets.toml`: the default ones plus `features` |
 | Lean, Mathlib and its dependencies | `lean-toolchain`, `lake-manifest.json` |
-| the OCaml packages Aeneas builds with | `OPAM_REPO_SHA` in `scripts/setup.sh` |
+| the OCaml packages Aeneas builds with | `OPAM_REPO_SHA` in Keal's `setup.sh`, so by the Keal version |
 
 Not pinned:
 
@@ -234,11 +230,10 @@ and fails if the committed report or `libs/` differ from it, and on a failure up
 
 ## Guardrails
 
-CI (`.github/workflows/lean.yml`) builds Charon + Aeneas, extracts every target and runs
-`lake build`. Its checks live in `scripts/ci_checks.py`, which runs the same way locally as
-`keal check`:
-`targets.toml`, `libs/` and the gap report against a fresh extraction, the `native_decide` ban,
-ruff and the difftests.
+CI (`.github/workflows/keal.yml`) installs `keal`, builds Charon + Aeneas, extracts every target
+and runs `lake build`, on every pull request and every push to `main`. Its checks are `keal
+check`, which runs the same way locally: `targets.toml`, `libs/` and the gap report against a
+fresh extraction, the `native_decide` ban and the difftests.
 
 ## After bootstrap
 

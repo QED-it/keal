@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 """
-scripts/ci_checks.py: the repo-wide checks CI runs (.github/workflows/lean.yml), so a local run
+keal check: the repo-wide checks CI runs (.github/workflows/keal.yml), so a local run
 fails where CI would. Run after an extraction (keal setup or keal extract).
 
     keal check [check ...]
@@ -15,11 +14,10 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from pathlib import Path
 
-import gap_report
+from keal import gap_report
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = None  # the project, set by main()
 DIFFTEST = "tests/difftest"
 
 
@@ -38,7 +36,7 @@ def output(*cmd: str) -> list[str]:
 
 def targets() -> bool:
     """targets.toml parses and validates."""
-    return run(sys.executable, "scripts/extract.py", "--dry-run", stdout=subprocess.DEVNULL)
+    return run(sys.executable, "-m", "keal", "extract", "--dry-run", stdout=subprocess.DEVNULL)
 
 
 def extraction() -> bool:
@@ -61,12 +59,6 @@ def native_decide() -> bool:
     for hit in hits:
         print(hit)
     return not hits
-
-
-def lint() -> bool:
-    """ruff on scripts/, keal.py included, at ruff.toml's required-version (needs uv)."""
-    version = tomllib.loads((ROOT / "ruff.toml").read_text())["required-version"]
-    return run("uvx", "--from", f"ruff{version}", "ruff", "check", "scripts/")
 
 
 # A test's rewrite of its Rust output into the Lean's, where they differ, as
@@ -103,7 +95,6 @@ CHECKS = {
     "targets": targets,
     "extraction": extraction,
     "native-decide": native_decide,
-    "lint": lint,
     "difftest": difftest,
 }
 
@@ -121,6 +112,9 @@ def main() -> int:
     # Not `choices`: an unknown name keeps its one-line error.
     ap.add_argument("checks", nargs="*", metavar="check", help="a check to run (default: all)")
     names = ap.parse_args().checks or list(CHECKS)
+    global ROOT
+    gap_report.bind()
+    ROOT = gap_report.ROOT
     unknown = [n for n in names if n not in CHECKS]
     if unknown:
         print(f"unknown check: {' '.join(unknown)} (one of: {' '.join(CHECKS)})", file=sys.stderr)

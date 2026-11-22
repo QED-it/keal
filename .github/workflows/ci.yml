@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Lint and the tests, in seconds. No toolchain: the tests stub Charon and Aeneas.
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      # pyproject.toml's floor: nothing newer slips into the code.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      # For uvx. Exact tag: astral-sh stopped publishing floating major tags after v7. Its
+      # cache holds ruff at ruff.toml's required-version, so that file keys it.
+      - uses: astral-sh/setup-uv@v10.1.0
+        with:
+          cache-dependency-glob: ruff.toml
+
+      - name: Lint
+        run: |
+          version="$(sed -n 's/^required-version = "\(.*\)".*/\1/p' ruff.toml)"
+          uvx --from "ruff$version" ruff check src tests
+
+      # Not editable: the tests then run what a wheel holds, template/ and sh/ included.
+      - name: Install keal
+        run: pip install .
+
+      - name: Tests
+        run: python -m unittest discover -v tests

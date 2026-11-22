@@ -32,7 +32,7 @@ verification project in Lean 4.
 - **It pins.** The source, Charon, Aeneas, Lean and Mathlib are pinned by commit, so re-running
   on a new commit re-derives the model instead of inviting drift. What no file pins, the
   platform and cargo's environment above all, is
-  [named and recorded](README-post-bootstrap.md#what-is-pinned-what-is-not) with each run.
+  [named and recorded](src/keal/template/README.md#what-is-pinned-what-is-not) with each run.
 - **It names the gaps.** Whatever falls outside Aeneas's supported subset is not silently lost:
   it surfaces as a named hole in a committed inventory, `docs/gap-report.md`, and each hole is
   closed on the record, by a patch, a hand-written fill or a trusted axiom.
@@ -69,75 +69,92 @@ verification project in Lean 4.
 | `docs/gap-report.md` | the inventory of what did not translate, committed and reviewed in the diff |
 | `extractions/` | the record of the last run: `run.json`, each tool's log, the intermediate files |
 | `tests/difftest/` | differential tests: Lean and Rust on the same inputs, outputs compared |
-| `keal`, `scripts/` | the commands, below |
-| `.github/workflows/lean.yml` | CI: extraction, the checks and `lake build` on every pull request and push to `main` |
+| `.github/workflows/keal.yml` | CI: extraction, the checks and `lake build` on every pull request and push to `main` |
 
-Every piece is detailed in [README-post-bootstrap.md](README-post-bootstrap.md), which becomes
-the README of each bootstrapped project: setup, layout, extraction,
-[what a run records](README-post-bootstrap.md#what-a-run-records), and the next steps.
+These are a project's files. `keal bootstrap` writes them from the template in
+[src/keal/template/](src/keal/template/), and the installed `keal` command works on them: a
+project holds no copy of Keal. Every piece is detailed in the template's
+[README](src/keal/template/README.md), which becomes the README of each new project: setup,
+layout, extraction, [what a run records](src/keal/template/README.md#what-a-run-records), and
+the next steps.
+
+## Install
+
+Keal is a Python package with one command, `keal`. It needs Python 3.11+ and nothing beyond
+the standard library:
+
+```sh
+pipx install git+ssh://git@github.com/QED-it/keal.git     # or: uv tool install git+ssh://...
+keal --version
+```
+
+The rest of the prerequisites (`rustup`, `elan`, `opam`, GNU `make`) are what a project builds
+with: [Setup](src/keal/template/README.md#setup).
 
 ## Usage: Setup for a Rust repo
 
-To formally verify the Rust code in a given repo, a clone of Keal is bootstrapped from it and
-becomes the verification project. Bootstrapping runs once, and everything
-else is built on it. It needs the [Setup](README-post-bootstrap.md#setup) prerequisites.
+To formally verify the Rust code in a given repo, `keal bootstrap` starts a verification
+project for it, in an empty directory. Bootstrapping runs once, and everything else is built on
+it.
 
 ```sh
-git clone -o keal git@github.com:QED-it/keal.git my-verification && cd my-verification
-git remote set-url --push keal no-push               # pull Keal updates, never push there
-ln -s "$PWD/keal" ~/.local/bin/keal                  # once: `keal` on PATH (any PATH dir)
+mkdir my-verification && cd my-verification
 keal bootstrap https://github.com/OWNER/REPO         # or OWNER/REPO; --help for the options
 git add -A && git commit -m "Bootstrap OWNER/REPO"
 git remote add origin <project repo> && git push -u origin main
 ```
 
-`keal bootstrap` runs once. It pins the repo in `repos.lock`, builds Charon and Aeneas if missing
-or stale (`keal setup toolchain`, ~25m once), picks one target that extracts clean (or takes
-`--target`), names the Lean library after the crate (or `--lib`), extracts it, then fetches the
-Mathlib cache and runs `lake build`. `--help` says how the target is picked.
+`keal bootstrap` writes the project's files and makes the directory a git repo. It pins the
+source repo in `repos.lock`, builds Charon and Aeneas if missing or stale (`keal setup
+toolchain`, ~25m once), picks one target that extracts clean (or takes `--target`), names the
+Lean library after the crate (or `--lib`), extracts it, then fetches the Mathlib cache and runs
+`lake build`. `--help` says how the target is picked.
 
-**Next: [After bootstrap →](README-post-bootstrap.md#after-bootstrap)**
+**Next: [After bootstrap →](src/keal/template/README.md#after-bootstrap)**
 
 ## The `keal` command
 
 `keal` is the one entry point: `keal COMMAND --help` gives each command's options. It works
-anywhere inside a Keal project, finds the project root above the working directory and runs
-that project's own copy, at its pins, so one `keal` on PATH serves every project.
+anywhere inside a Keal project: it finds the project root above the working directory, the
+directory with `targets.toml` and `repos.lock`, and works on that project, at its pins, so one
+installed `keal` serves every project.
 
 | Command | When |
 | --- | --- |
-| `keal bootstrap URL` | Once, on a fresh clone of Keal: connect a Rust repo. |
+| `keal bootstrap URL` | Once, in an empty directory: start a project for a Rust repo. |
 | `keal setup [toolchain\|lean]` | Once, on a clone of a project: build Charon + Aeneas, then the Lean side. |
 | `keal extract` | After changing `targets.toml`, a patch or a pin: translate, sync `libs/`, write the gap report. |
 | `keal check [check ...]` | Before each push: the checks CI runs. |
 | `keal gap-report OUT_DIR` | Re-render the gap report of a finished run. |
 | `keal fetch repos\|mathlib` | The pinned sources, or the Mathlib cache; the commands above run it. |
 
-The commands are the scripts in `scripts/`, which still run directly.
-
 ## Developing Keal
 
-`main` is bare Keal, with nothing to extract: its CI runs the static checks, builds the
-toolchain, fetches Mathlib and builds the Aeneas library, so the caches are warm for test
-branches. Test a change with a clean bootstrap on a fresh `test/<name>` branch, never merged: CI
-fails a `test/` or bootstrapped branch into `main`. `vendor/` and `.lake/` are unversioned and
-survive branch switches, so the toolchain and Mathlib are built once.
+The package is `src/keal/` ([its README](src/keal/README.md) maps commands to modules), the
+project template `src/keal/template/`. Install the checkout itself, so `keal` runs it:
 
 ```sh
-keal setup toolchain                                # once
-git switch -c test/<name> main                      # or off the branch under test
-keal bootstrap OWNER/REPO                           # jedisct1/rust-ed25519-compact works
-git add -A && git commit -m "Bootstrap OWNER/REPO"
-git push -u origin test/<name>                      # full CI, from main's warm caches
+git clone git@github.com:QED-it/keal.git && cd keal
+pip install -e .                                    # or: pipx install -e .
+python -m unittest discover tests                   # seconds, no toolchain
+uvx --from 'ruff==0.16.7' ruff check src tests      # the lint CI runs
 ```
 
-Fixes to Keal go on their own branch off `main`, never on the test branch. To clean up:
+The tests stub Charon and Aeneas, so a change to the pipeline itself is also tested end to end,
+with a clean bootstrap in a scratch directory outside the checkout:
 
 ```sh
-git switch -f main && git branch -D test/<name>     # -f drops an uncommitted bootstrap
-git clean -fdx libs extractions docs patches        # what bootstrap left untracked or ignored
+mkdir ../keal-scratch && cd ../keal-scratch
+keal bootstrap OWNER/REPO                           # jedisct1/rust-ed25519-compact works
+```
+
+The first bootstrap there builds Charon, Aeneas and the Aeneas Lean library into `vendor/`, and
+fetches Mathlib into `.lake/`. To reuse them for the next test, clear everything else and
+bootstrap again:
+
+```sh
+find . -mindepth 1 -maxdepth 1 ! -name vendor ! -name .lake -exec rm -rf {} +
 rm -rf vendor/<repo>                                # the source and its cargo build
-git push origin --delete test/<name>                # if pushed
 ```
 
 ## The Story Behind the Logo

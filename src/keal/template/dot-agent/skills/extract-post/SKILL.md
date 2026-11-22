@@ -70,7 +70,7 @@ Axioms: unchanged | <what>
 ```
 
 - `Gap:` is copied, never retyped ([commands.md](commands.md#gap-name)).
-- `Targets:` is read by `extract.py`, which applies the patch to each.
+- `Targets:` is read by `keal extract`, which applies the patch to each.
 - `Error` and `Why not the other side` may wrap lines: the type mismatch, the `const` /
   `static` tries. No slogans. `Why not the other side` is what justifies leaving pre.
 - `Tests:` says whether `lake build` reaches the patched Lean. A target that syncs

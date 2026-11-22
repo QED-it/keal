@@ -19,8 +19,8 @@ Traps:
 
 ## Try a strategy
 
-Every `extract.py` run resets `vendor/` to its pin plus the committed pre-patches
-(`fetch.sh repos`). `--local` skips that, so the edit survives.
+Every `keal extract` run resets `vendor/` to its pin plus the committed pre-patches
+(`keal fetch repos`). `--local` skips that, so the edit survives.
 
 ```sh
 keal extract --only <Target> --local
@@ -29,9 +29,9 @@ keal extract --only <Target> --local
 
 ## Write the patch
 
-Copy each file aside before editing it. `fetch.sh repos` has already applied the committed
+Copy each file aside before editing it. `keal fetch repos` has already applied the committed
 pre-patches, so the diff holds only the new delta. `-L` labels the sides for
-`git apply -p1` in `vendor/<repo>`, how `fetch.sh repos` applies it. Several files: one
+`git apply -p1` in `vendor/<repo>`, how `keal fetch repos` applies it. Several files: one
 diff each, appended.
 
 ```sh

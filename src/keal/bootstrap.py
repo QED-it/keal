@@ -1,14 +1,13 @@
-#!/usr/bin/env python3
 """
-scripts/bootstrap.py: connect a Rust repo to Keal, once, with one target.
+keal bootstrap: start a Keal project for a Rust repo, once, with one target.
 
     keal bootstrap URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
 
-Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
-if missing or stale, picks the target, names the Lean library, runs extract.py, then makes the
-docs the project's: README-post-bootstrap.md, its placeholders filled, becomes README.md, and
-CLAUDE.md loses its tool-only sections. Last, the Lean build: the Mathlib cache, then
-`lake build`.
+Run it in an empty directory, the new project's root. Writes Keal's project template there
+(project.init) and makes it a git repo if it is in none, pins URL at REF in repos.lock (a
+missing Cargo.lock becomes a pre-patch), builds the toolchain if missing or stale, picks the
+target, names the Lean library, runs keal extract, then fills the README's placeholders. Last,
+the Lean build: the Mathlib cache, then `lake build`.
 
 The target, unless --target names one (taken as given): a free, non-generic, `unsafe`-free
 `pub fn` from the crate's src/ that targets.toml's `features` compile in, simplest signature
@@ -28,25 +27,30 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-import extract
-import gap_report
+from keal import extract, gap_report, project
 
-ROOT = extract.ROOT
-LOCK, TARGETS, LAKEFILE = ROOT / "repos.lock", ROOT / extract.TARGETS_FILE, ROOT / "lakefile.toml"
-MANIFEST = ROOT / "lake-manifest.json"
+# The project's files, set by bind().
+ROOT = LOCK = TARGETS = LAKEFILE = MANIFEST = None
 # The bare Lake package name; a bootstrap prefixes the source repo's.
 PACKAGE = "verification"
 TOOLCHAIN = {"aeneas", "charon"}  # repos.lock's other entries
 TRIES = 10  # candidates extracted before giving up
-TRIALS = ROOT / "extractions/bootstrap"  # their work dir
+TRIALS = None  # their work dir, set by bind()
 
 ROOT_LEAN = "-- The `{lib}` root; lakefile.toml says why it imports no `Model/` module.\n"
-README, CLAUDE_MD = ROOT / "README.md", ROOT / "CLAUDE.md"
-# The project's README: bootstrap fills its `{{key}}` placeholders and makes it README.md.
-POST_README, PLACEHOLDER = ROOT / "README-post-bootstrap.md", re.compile(r"\{\{(\w+)\}\}")
-# As the first line under a `## ` heading of CLAUDE.md, marks the section as Keal's own:
-# bootstrap drops it whole, whatever its heading or text.
-TOOL_ONLY = re.compile(r"\s*<!--\s*tool[ -]only\b", re.I)
+# The project's README, set by bind(): the template's, its `{{key}}` placeholders filled last.
+README, PLACEHOLDER = None, re.compile(r"\{\{(\w+)\}\}")
+
+
+def bind():
+    """Tie the module, and extract, to the project around the working directory."""
+    global ROOT, LOCK, TARGETS, LAKEFILE, MANIFEST, TRIALS, README
+    extract.bind()
+    ROOT = extract.ROOT
+    LOCK, TARGETS = ROOT / "repos.lock", ROOT / extract.TARGETS_FILE
+    LAKEFILE, MANIFEST = ROOT / "lakefile.toml", ROOT / "lake-manifest.json"
+    TRIALS = ROOT / "extractions/bootstrap"
+    README = ROOT / "README.md"
 
 
 def camel(s: str) -> str:
@@ -290,40 +294,25 @@ def pin_lockfile(name: str, repo: Path, crate: Path) -> Path:
                "--src-prefix=a/", "--dst-prefix=b/", "--", rel)
     patch.write_text(f"Gap: the missing Cargo.lock, which `cargo --locked` needs (bootstrap.py, "
                      f"{date.today()})\n\n{diff}")
-    run(ROOT / "scripts/fetch.sh", "repos", stdout=None)  # applies it, as every later run will
+    run(*project.sh("fetch.sh", "repos"), stdout=None)  # applies it, as every later run will
     return ws
 
 
-def sections(text: str) -> list[str]:
-    """Markdown `text` cut before each `# ` and `## ` heading outside a code fence."""
-    out, fenced = [""], False
-    for ln in text.splitlines(keepends=True):
-        if re.match(r" {0,3}(```|~~~)", ln):
-            fenced = not fenced
-        elif not fenced and re.match(r"##? ", ln):
-            out.append("")
-        out[-1] += ln
-    return out
-
-
-def own_docs(fields: dict[str, str]):
-    """The docs made the project's: README-post-bootstrap.md, its placeholders filled from
-    `fields`, replaces README.md, and CLAUDE.md's TOOL_ONLY sections are dropped."""
-    README.write_text(PLACEHOLDER.sub(lambda m: fields[m[1]], POST_README.read_text()))
-    POST_README.unlink()
-    kept, dropped = [], 0
-    for s in sections(CLAUDE_MD.read_text()):
-        first = next((ln for ln in s.splitlines()[1:] if ln.strip()), "")
-        if s.startswith("## ") and TOOL_ONLY.match(first):
-            dropped += 1
-            continue
-        if TOOL_ONLY.search(s):
-            print(f"    {CLAUDE_MD.name}: kept {s.splitlines()[0]!r}: its tool-only "
-                  f"marker is not the first line under the heading")
-        kept.append(s)
-    if not dropped:
-        print(f"    {CLAUDE_MD.name}: no tool-only section")
-    CLAUDE_MD.write_text("".join(kept).rstrip("\n") + "\n")
+def start_project() -> None:
+    """Make the working directory a Keal project, unless it is one: a rerun after a failed
+    bootstrap picks up where that one stopped."""
+    here, found = Path.cwd().resolve(), project.find_root()
+    if found == here:
+        return
+    if found:
+        sys.exit(f"inside the Keal project at {found}: a new project starts in an empty "
+                 f"directory outside it")
+    print(f"==> new Keal project in {here}")
+    project.init(here)
+    inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], capture_output=True)
+    if inside.returncode:  # `keal check extraction` and the Mathlib fetch read git
+        subprocess.run(["git", "init", "-q", "-b", "main"], check=True)
+        print("    git init, on main: CI runs on its pushes")
 
 
 def try_targets(paths: list[str], write, ws: Path):
@@ -360,6 +349,8 @@ def main() -> int:
     ap.add_argument("--target", help="the item to extract, e.g. crate::module::function")
     ap.add_argument("--lib", help="the Lean library name (default: the crate's, in CamelCase)")
     args = ap.parse_args()
+    start_project()
+    bind()
 
     url = args.url
     if re.fullmatch(r"[\w.-]+/[\w.-]+", url):
@@ -368,7 +359,7 @@ def main() -> int:
     bare = TARGETS.read_text()
     bare_lake = {f: f.read_text() for f in (LAKEFILE, MANIFEST)}
     if tomllib.loads(bare).get("target") or extract.lock_names() - TOOLCHAIN - {name}:
-        sys.exit("already bootstrapped: start from a fresh clone of Keal")
+        sys.exit("already bootstrapped: a new project starts in an empty directory")
     if name in TOOLCHAIN:
         sys.exit(f"{name!r} is a toolchain repo")
 
@@ -385,7 +376,7 @@ def main() -> int:
                  f"rm -rf vendor/{name} patches/pre/{name}, then re-run")
     else:
         print(f"    kept from an earlier run: {pin[1]}")
-    run(ROOT / "scripts/fetch.sh", "repos", stdout=None)
+    run(*project.sh("fetch.sh", "repos"), stdout=None)
     repo = ROOT / "vendor" / name
     crate = repo / args.crate
     if not (crate / "Cargo.toml").is_file():
@@ -400,7 +391,7 @@ def main() -> int:
     ws = pin_lockfile(name, repo, crate)
 
     print("==> build the toolchain if missing or stale")
-    run(ROOT / "scripts/setup.sh", "toolchain", stdout=None)
+    run(*project.sh("setup.sh", "toolchain"), stdout=None)
 
     keys = f'repo = "{name}"\ncrate = "{args.crate}"\n'
     head = bare.replace("[defaults]\n", "[defaults]\n" + keys, 1)
@@ -440,7 +431,7 @@ def main() -> int:
                                                          f'"name": "{package}"', 1))
         (ROOT / "libs").mkdir(exist_ok=True)
         (ROOT / "libs" / f"{lib}.lean").write_text(ROOT_LEAN.format(lib=lib))
-        run(sys.executable, ROOT / "scripts/extract.py", stdout=None)
+        run(sys.executable, "-m", "keal", "extract", stdout=None)
         model = ROOT / "libs" / lib / "Model" / target
         if not model.is_dir():  # not synced: a hard blocker
             sys.exit(f"{path}: no model, see {gap_report.REPORT}: pass another --target")
@@ -455,11 +446,12 @@ def main() -> int:
         fill = model / tpl.name.replace("_Template", "")
         if not fill.exists():
             shutil.copyfile(tpl, fill)
-    own_docs({"name": name, "url": url, "crate": manifest["package"]["name"], "lib": lib,
-              "target": target, "path": path, "pin": pin[1][:12]})
+    fields = {"name": name, "url": url, "crate": manifest["package"]["name"], "lib": lib,
+              "target": target, "path": path, "pin": pin[1][:12]}
+    README.write_text(PLACEHOLDER.sub(lambda m: fields[m[1]], README.read_text()))
 
     print("==> Mathlib cache, lake build (slow the first time: the Aeneas Lean library)")
-    run(ROOT / "scripts/fetch.sh", "mathlib", stdout=None)
+    run(*project.sh("fetch.sh", "mathlib"), stdout=None)
     run("lake", "build", cwd=ROOT, stdout=None)
 
     print(f"\n==> connected {name}: model in libs/{lib}/Model/{target}/, report in "

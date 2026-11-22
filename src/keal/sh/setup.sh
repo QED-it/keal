@@ -15,7 +15,9 @@ set -euo pipefail
 help() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
 case "${1:-}" in -h | --help) help; exit 0 ;; esac
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# The project, from keal (keal/project.py); this script's siblings are beside it.
+ROOT="${KEAL_ROOT:?keal: not inside a Keal project (run this as keal setup, in one)}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 OPAM_REPO=git+https://github.com/ocaml/opam-repository
 OPAM_REPO_SHA=a96ccebff2155819efe18265917ffa160567d44a   # master, 2026-11-05
@@ -57,7 +59,7 @@ setup_toolchain() {
   MAKE="$(command -v gmake || command -v make)"
 
   echo "==> toolchain 1/5: fetch pinned sources"
-  scripts/fetch.sh repos
+  bash "$HERE/fetch.sh" repos
   # Aeneas's own charon-pin check is skipped once step 4 makes vendor/aeneas/charon a symlink.
   want="$(tail -1 vendor/aeneas/charon-pin)"
   have="$(git -C vendor/charon rev-parse HEAD)"
@@ -120,9 +122,9 @@ setup_toolchain() {
 
 setup_lean() {
   echo "==> lean 1/3: fetch the Mathlib oleans we and Aeneas import"
-  scripts/fetch.sh mathlib
+  bash "$HERE/fetch.sh" mathlib
   echo "==> lean 2/3: extract every target into libs/"
-  python3 scripts/extract.py --no-report
+  "$KEAL_PYTHON" -m keal extract --no-report
   echo "==> lean 3/3: lake build (slow the first time: it compiles the Aeneas Lean library)"
   lake build
 }

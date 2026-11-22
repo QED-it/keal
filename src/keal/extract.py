@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 """
-scripts/extract.py: Run the source under verification through Charon + Aeneas, sync the
+keal extract: Run the source under verification through Charon + Aeneas, sync the
 model into libs/, and regenerate the translation-gap inventory.
 
     keal extract [OUT_DIR] [options]
@@ -28,7 +27,7 @@ PIPELINE
   libs/<Lib>/Model/<target>/                         a usable model, copied in
           |
           v
-  scripts/gap_report.py  ->  docs/gap-report.md      the committed inventory
+  gap_report.py          ->  docs/gap-report.md      the committed inventory
 """
 
 import argparse
@@ -43,11 +42,10 @@ import sys
 import tomllib
 from pathlib import Path
 
-import gap_report
+from keal import gap_report, project
 
-ROOT = gap_report.ROOT
-CHARON = ROOT / "vendor/charon/bin/charon"
-AENEAS = ROOT / "vendor/aeneas/bin/aeneas"
+# The project and its translator binaries, set by bind().
+ROOT = CHARON = AENEAS = None
 
 # What is translated: one Charon + Aeneas run per [[target]].
 TARGETS_FILE = "targets.toml"
@@ -55,7 +53,7 @@ TARGETS_FILE = "targets.toml"
 # A target's generated Lean: LIB_DIR/MODEL_DIR/<Target>/ in the repo, OUT/MODEL_DIR/<Target>/
 # in a run. MODEL_DIR is also the module path: <Lib>.Model.<Target>.<Stem>.
 LIB_DIR = "libs"
-MODEL_DIR = gap_report.MODEL_DIR
+MODEL_DIR = None  # gap_report's, set by bind()
 
 # Target names become Lean module components.
 MODULE_NAME = re.compile(r"[A-Z][A-Za-z0-9]*")
@@ -74,6 +72,14 @@ PRE_PATCH_DIR = "patches/pre"
 POST_PATCH_DIR = gap_report.POST_PATCH_DIR
 
 
+def bind():
+    """Tie the module, and gap_report, to the project around the working directory."""
+    global ROOT, CHARON, AENEAS, MODEL_DIR
+    gap_report.bind()
+    ROOT, MODEL_DIR = gap_report.ROOT, gap_report.MODEL_DIR
+    CHARON, AENEAS = ROOT / "vendor/charon/bin/charon", ROOT / "vendor/aeneas/bin/aeneas"
+
+
 # --- environment ----------------------------------------------------------
 
 # What cargo and rustc also read from the environment: no file pins it, so run.json records it.
@@ -82,8 +88,9 @@ RUST_ENV = re.compile(r"RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_(RUSTFLAGS
 
 
 def build_env() -> dict:
-    """The tools' environment. No opam: the built Aeneas links its libraries by absolute path."""
-    env = dict(os.environ)
+    """The tools' environment, and the packaged shell scripts'. No opam: the built Aeneas links
+    its libraries by absolute path."""
+    env = os.environ | project.sh_env(ROOT)
     # A fresh `-C metadata` per target: incremental data is never reused, only piled up.
     env["CARGO_INCREMENTAL"] = "0"
     # Shims first, as in setup.sh: Charon shells out to a bare `cargo`, and a
@@ -249,7 +256,7 @@ def run_tool(cmd, log: Path, env: dict, cwd: Path | None = None) -> int:
     except OSError as e:
         # Only a missing cwd (vendor/<repo>/<crate>) raises: the shell turns a bad binary into
         # exit 126 or 127. One target fails, not the run.
-        log.write_text(f"extract.py: could not run {cmd[0]}: {e}\n")
+        log.write_text(f"keal extract: could not run {cmd[0]}: {e}\n")
         rc = 127
     return rc
 
@@ -371,7 +378,6 @@ def main() -> int:
     ap.add_argument(
         "out_dir",
         nargs="?",
-        default=str(ROOT / "extractions"),
         help="work dir: llbcs, logs, staged Lean, run.json (default: extractions/, gitignored)",
     )
     ap.add_argument(
@@ -404,6 +410,7 @@ def main() -> int:
         "Translate,Interp' (-sequential: an ordered log, but it stops at the first crash)",
     )
     args = ap.parse_args()
+    bind()
 
     run = parse_targets()
     only = {n.strip() for n in args.only.split(",") if n.strip()}
@@ -424,8 +431,8 @@ def main() -> int:
         return 0
 
     # Re-applies patches/pre/; a checkout off its pin stops the run.
-    fetch = [str(ROOT / "scripts/fetch.sh"), "repos"]
-    if not args.local and subprocess.run(fetch, check=False).returncode:
+    fetch = project.sh("fetch.sh", "repos")
+    if not args.local and subprocess.run(fetch, env=build_env(), check=False).returncode:
         return 1
 
     for p in (CHARON, AENEAS):
@@ -433,7 +440,7 @@ def main() -> int:
             print(f"missing {p}: run keal setup toolchain first", file=sys.stderr)
             return 1
 
-    out = Path(args.out_dir).resolve()
+    out = Path(args.out_dir or ROOT / "extractions").resolve()
     out.mkdir(parents=True, exist_ok=True)
     # Written once, at the end: a run that dies midway leaves none to report from.
     run_file = out / gap_report.RUN_FILE

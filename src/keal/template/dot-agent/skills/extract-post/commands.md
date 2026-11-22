@@ -6,7 +6,7 @@ what gets scanned and synced. Logs: `extractions/{charon,aeneas}-<Target>.log`.
 
 ## Control
 
-`extract.py` applies post-patches in place, so the unpatched Aeneas output is gone after a
+`keal extract` applies post-patches in place, so the unpatched Aeneas output is gone after a
 re-run. Copy it before any patch, pre or post: it is the base of the post diff and of "no
 new diagnostic". `extractions/` is gitignored.
 

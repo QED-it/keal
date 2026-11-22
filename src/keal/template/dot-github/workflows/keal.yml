@@ -1,11 +1,8 @@
-name: Lean guardrails
+name: Keal
 
 on:
-  # main is bare Keal: static checks, and the toolchain and Aeneas library builds, cached
-  # for test/ branches. A test/ branch is a bootstrapped project (README "Developing
-  # Keal"): everything.
   push:
-    branches: [main, 'test/**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -18,28 +15,36 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Where `pipx install` gets keal. While the Keal repo is private, this needs read access to
+  # it: a token in a repo secret, as
+  #   git+https://x-access-token:${{ secrets.KEAL_TOKEN }}@github.com/QED-it/keal
+  KEAL: git+https://github.com/QED-it/keal
+
 jobs:
-  # The translator binaries, built on a cache miss. Also says whether there is anything to
-  # extract: nothing until keal bootstrap has run.
+  # The translator binaries, built on a cache miss.
   toolchain:
     runs-on: ubuntu-latest
     timeout-minutes: 60     # cold: ~25m Charon+Aeneas
     outputs:
       key: ${{ steps.key.outputs.key }}
-      targets: ${{ steps.key.outputs.targets }}
     steps:
       - uses: actions/checkout@v5
 
-      # What the binaries are built from: the charon and aeneas pins and pre-patches, and setup.sh
-      # minus its lean stage. A renamed setup_lean deletes nothing: a rebuild, never a stale hit.
+      # pipx is on the runner image.
+      - &install-keal
+        name: Install keal
+        run: pipx install "$KEAL"
+
+      # What the binaries are built from: the charon and aeneas pins and pre-patches, and keal,
+      # whose setup.sh builds them.
       - name: Toolchain cache key
         id: key
         run: |
           hash="$({ awk '$1 == "charon" || $1 == "aeneas"' repos.lock
                     git ls-files -s patches/pre/charon patches/pre/aeneas
-                    sed '/^setup_lean()/,/^}/d' scripts/setup.sh; } | sha256sum | cut -d ' ' -f 1)"
+                    keal --version; } | sha256sum | cut -d ' ' -f 1)"
           echo "key=toolchain-${{ runner.os }}-${{ runner.arch }}-$hash" >> "$GITHUB_OUTPUT"
-          if grep -q '^\[\[target\]\]' targets.toml; then echo "targets=true" >> "$GITHUB_OUTPUT"; fi
 
       # The three binaries (~75MB), not their build trees (GBs) or ~/.rustup. Looked up, not
       # downloaded; saved when the job ends, on a miss.
@@ -61,7 +66,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y opam
           opam init --bare --disable-sandboxing -y
-          ./keal setup toolchain
+          keal setup toolchain
 
   # The Aeneas Lean library, built on a cache miss: no target or binaries needed, so beside the
   # toolchain build. Mathlib's oleans come from its own cache server, never GitHub's cache.
@@ -73,12 +78,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - *install-keal
+
       # aeneas is the lake path dep. Applies patches/pre/, so a patch broken by upstream fails
       # here.
       - name: Fetch pinned sources
-        run: ./keal fetch repos
+        run: keal fetch repos
 
-      # By the aeneas pin, not all of repos.lock: bootstrap appends the source repo to it.
+      # By the aeneas pin, not all of repos.lock: a source bump leaves the library as it is.
       - name: Aeneas build cache key
         id: key
         run: |
@@ -112,20 +119,21 @@ jobs:
       - name: Build the Aeneas library
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          ./keal fetch mathlib
+          keal fetch mathlib
           lake build aeneas/Aeneas
 
-  # The extraction and the proofs: a bootstrapped project only.
+  # The extraction and the proofs.
   lean:
     needs: [toolchain, lean-deps]
-    if: needs.toolchain.outputs.targets == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
+      - *install-keal
+
       - name: Fetch pinned sources
-        run: ./keal fetch repos
+        run: keal fetch repos
 
       # After the fetch, which creates vendor/.
       - name: Restore the translator binaries
@@ -138,11 +146,11 @@ jobs:
       # `lake build` needs the extracted model: the fills import it. The work dir is
       # extractions/ (gitignored), where the diagnostics upload below looks.
       - name: Extract every target
-        run: ./keal extract
+        run: keal extract
 
       # libs/ and the gap report must be what the pinned toolchain emits.
       - name: Check the committed extraction is current
-        run: ./keal check extraction
+        run: keal check extraction
 
       - name: Restore the Aeneas build
         uses: actions/cache/restore@v5
@@ -154,13 +162,13 @@ jobs:
       - *setup-lean
 
       - name: Fetch Mathlib build cache
-        run: ./keal fetch mathlib
+        run: keal fetch mathlib
 
       - name: Build proof package
         run: lake build
 
       - name: Differential tests
-        run: ./keal check difftest
+        run: keal check difftest
 
       # The emitted Lean, the Charon and Aeneas logs (files, not stdout) and the gap report. No
       # .llbc (regenerable IR) or oleans.
@@ -177,30 +185,6 @@ jobs:
           retention-days: 4
           if-no-files-found: ignore
 
-  # Keal's own main stays bare: a test/ branch, or any bootstrapped one, never merges into
-  # it. Named for the rule, which is what a PR's check list shows. Projects made from
-  # Keal are other repos, so it skips them.
-  bare-main:
-    name: test/* never merges into main
-    if: github.repository == 'QED-it/keal' && (github.base_ref || github.ref_name) == 'main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Fail a test/ branch or a bootstrapped targets.toml
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          if [[ "$HEAD_REF" == test/* ]]; then
-            echo "::error title=test/* never merges into main::$HEAD_REF is a Keal test: close this PR; the branch's push run is its CI"
-            exit 1
-          fi
-          if grep -q '^\[\[target\]\]' targets.toml; then
-            echo "::error title=test/* never merges into main::targets.toml has a target: a bootstrapped branch never merges into main"
-            exit 1
-          fi
-
   # The checks that need no toolchain, in seconds: none should wait behind the Lean build.
   static:
     runs-on: ubuntu-latest
@@ -208,12 +192,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # For lint's uvx. Exact tag: astral-sh stopped publishing floating major tags after v7.
-      # Its cache holds ruff at ruff.toml's required-version, so that file keys it: the default
-      # key is Python dependency files, which this repo has none of (a warning on every run).
-      - uses: astral-sh/setup-uv@v10.1.0
-        with:
-          cache-dependency-glob: ruff.toml
+      - *install-keal
 
       - name: Static checks
-        run: ./keal check targets native-decide lint
+        run: keal check targets native-decide
