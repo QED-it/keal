@@ -17,6 +17,7 @@ from pathlib import Path
 from keal import __version__, cli, project
 
 COMMANDS = list(cli.COMMANDS)
+EXAMPLE = Path(__file__).resolve().parent.parent / "examples/pedersen"
 
 # A source repo and one target, as `keal bootstrap` would leave them.
 LOCK_LINE = "src https://example.invalid/src 0000000000000000000000000000000000000000\n"
@@ -219,6 +220,22 @@ class Pipeline(Case):
         out = self.ok(keal("extract", "--local", cwd=root))
         self.assertIn("FAIL no-llbc", out)
         self.assertFalse((root / "libs/Verification/Model/Foo").exists())
+
+
+@unittest.skipUnless(EXAMPLE.is_dir(), "no examples/ beside the tests")
+class Example(Case):
+    def test_it_is_a_project_at_this_version(self):
+        self.assertIn("PedersenSlice", self.ok(keal("extract", "--dry-run", cwd=EXAMPLE)))
+
+    def test_its_toolchain_files_are_the_templates(self):
+        template = {rel.as_posix(): src for src, rel in project.template_files()}
+        for rel in ("lean-toolchain", "lake-manifest.json", ".gitignore",
+                    "tests/difftest/DiffTest.lean", "tests/difftest/lib.rs"):
+            with self.subTest(rel):
+                self.assertEqual((EXAMPLE / rel).read_text(), template[rel].read_text())
+        # The template's pins, then the example's source.
+        self.assertTrue((EXAMPLE / "repos.lock").read_text()
+                        .startswith(template["repos.lock"].read_text()))
 
 
 if __name__ == "__main__":

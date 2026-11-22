@@ -1,0 +1,39 @@
+# What `keal extract` translates. repos.lock pins which repos and commits; this file, which
+# items inside them. `keal bootstrap` set the repo and wrote the first target.
+#
+# keal_version is the Keal this project is built with: `keal` at another version refuses to run.
+# One Charon + Aeneas run per [[target]]; [defaults] sets any key a target leaves out.
+#   repo, crate     a repo in repos.lock, a crate in it; Charon runs in vendor/<repo>/<crate>
+#   name            unique id of the llbc, logs and report row; also a Lean module component,
+#                   <Lib>.Model.<name>, so [A-Z][A-Za-z0-9]*
+#   start_from      Charon --start-from: exactly the items to translate
+#   opaque, exclude, include
+#                   Charon's flags; a target's list replaces [defaults]'s, even when empty.
+#                   include makes items transparent again under a wider opaque pattern
+#   *_extra         appended to whichever list applies
+#   proves          { theorem, item } pairs, listed in the report's theorem coverage
+
+keal_version = "0.1.0"
+
+# Cargo features the crate is built with, beside its default ones: one set, for every target.
+# Empty, the defaults only; name a feature (e.g. ["zsa-issuance"]) to translate items behind it.
+features = []
+
+[defaults]
+repo = "zk-elgamal-proof"
+crate = "zk-sdk"
+# The curve and runtime crates stay opaque: their types become the TypesExternal holes.
+opaque = ["curve25519_dalek::_", "merlin::_", "sha3::_", "subtle::_", "zeroize::_",
+          "core::_", "alloc::_", "std::_"]
+# serde derive impls don't translate (visitor closures).
+exclude = ["{serde_core::ser::Serialize<_>}", "{serde_core::de::Deserialize<_>}"]
+# ADTs the code constructs or matches on (`?` reads ControlFlow); else Aeneas aborts or drops.
+include = ["core::option::Option", "core::result::Result", "core::ops::range::_",
+           "core::marker::PhantomData", "core::ops::control_flow::ControlFlow"]
+
+[[target]]
+name = "PedersenSlice"
+# The two types, not the module: a module start reaches the `H` LazyLock (a closure Aeneas
+# rejects) and the serde derives.
+start_from = ["crate::encryption::pedersen::PedersenCommitment",
+              "crate::encryption::pedersen::PedersenOpening"]

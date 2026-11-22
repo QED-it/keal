@@ -1,0 +1,28 @@
+# cache and other artifacts produced by Lean's Lake build tool
+.lake/
+
+# vendored upstream source, restored from repos.lock by `keal fetch repos`
+/vendor/
+
+# macOS
+.DS_Store
+
+# Claude Code's per-user settings (.claude -> .agent)
+/.agent/settings.local.json
+
+# The difftests' cargo build, and the Cargo.lock `keal check difftest` seeds from the source's
+/tests/difftest/target/
+/tests/difftest/Cargo.lock
+
+# Aeneas-generated model files: `keal extract` syncs these four names into
+# libs/<Lib>/Model/<Target>/, and lakefile.toml globs the whole subtree, so an unignored one
+# would be built. Regenerate with `keal extract`; the hand-written files that sit with them
+# (TypesExternal.lean, FunsExternal.lean) are committed.
+/libs/*/Model/*/Types.lean
+/libs/*/Model/*/Funs.lean
+/libs/*/Model/*/TypesExternal_Template.lean
+/libs/*/Model/*/FunsExternal_Template.lean
+
+# The extraction work dir: llbcs, logs, staged Lean, run.json. The gap report,
+# docs/gap-report.md, is committed: the reviewed inventory of what did not translate.
+/extractions/

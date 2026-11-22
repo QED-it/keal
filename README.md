@@ -113,7 +113,9 @@ toolchain`, ~25m once), picks one target that extracts clean (or takes `--target
 Lean library after the crate (or `--lib`), extracts it, then fetches the Mathlib cache and runs
 `lake build`. `--help` says how the target is picked.
 
-**Next: [After bootstrap →](src/keal/template/README.md#after-bootstrap)**
+**Next: [After bootstrap →](src/keal/template/README.md#after-bootstrap)**, or the
+[tutorial](examples/pedersen/README.md): a small, complete project read step by step, from the
+first extraction to a proof and a differential test.
 
 ## The `keal` command
 
@@ -160,7 +162,12 @@ find . -mindepth 1 -maxdepth 1 ! -name vendor ! -name .lake -exec rm -rf {} +
 rm -rf vendor/<repo>                                # the source and its cargo build
 ```
 
-A release is a version and its tag: set `__version__` in `src/keal/__init__.py`, commit, then
+[examples/pedersen/](examples/pedersen/) is a real project, the tutorial's. CI runs it end to
+end with the real toolchain, so it is also the place to try a change on: `keal setup` there
+once, then `keal extract` and `keal check`.
+
+A release is a version and its tag: set `__version__` in `src/keal/__init__.py` and
+`keal_version` in the example's `targets.toml` (a test holds the two together), commit, then
 `git tag v<version>` and push the tag. Projects install by that tag, and their CI does too.
 
 ## The Story Behind the Logo

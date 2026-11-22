@@ -1,0 +1,8 @@
+# name              url                                                  commit (pinned)
+
+# verification toolchain (charon commit == aeneas's charon-pin, enforced by `keal setup toolchain`; lean == aeneas backends/lean/lean-toolchain: v4.35.0)
+aeneas              https://github.com/AeneasVerif/aeneas                c2d234386474622b6aeda5add0e95ff995f49210
+charon              https://github.com/AeneasVerif/charon                a58d159210b3a36fedeaba4437bda896a8b12f0d
+
+# source under verification: `keal bootstrap` appends it; targets.toml selects the items
+zk-elgamal-proof    https://github.com/solana-program/zk-elgamal-proof   baecd1c506809127afa5bbcfd9b5ad35c163a5a0

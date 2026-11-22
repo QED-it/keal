@@ -13,4 +13,5 @@ __pycache__/
 # ruff's cache
 .ruff_cache/
 
-# A project's own ignores are the template's: src/keal/template/dot-gitignore.
+# A project's own ignores are the template's: src/keal/template/dot-gitignore. The example's
+# are its own copy of that file.

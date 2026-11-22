@@ -2,7 +2,8 @@
 
 The `keal` command: Charon + Aeneas orchestrated for Rust -> Lean 4 verification. `src/keal/` is
 the package, `src/keal/template/` the files `keal bootstrap` writes into a new project (a
-`dot-` prefix there stands for a leading `.`). The README covers both.
+`dot-` prefix there stands for a leading `.`), `examples/pedersen/` a complete project, the
+tutorial's. The README covers all three.
 
 ## Working style
 
@@ -20,8 +21,9 @@ Never add a `Co-Authored-By` trailer or any Claude/AI attribution to commits or 
 python -m unittest discover tests
 ```
 
-The tests need no toolchain. A change to the pipeline itself is tested end to end with a
-bootstrap in a scratch directory outside this repo: README "Developing Keal".
+The tests need no toolchain. A change to the pipeline itself is tested end to end in
+`examples/pedersen/`, or with a bootstrap in a scratch directory outside this repo: README
+"Developing Keal".
 
 ## Code
 
