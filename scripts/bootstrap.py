@@ -5,9 +5,10 @@ scripts/bootstrap.py: connect a Rust repo to this tool, once, with one target.
     scripts/bootstrap.py URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
 
 Pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
-if missing, picks the target, names the Lean library, runs extract.py, then makes the docs the
-project's: README-post-bootstrap.md, its placeholders filled, becomes README.md, and CLAUDE.md
-loses its tool-only sections. Last, the Lean build: the Mathlib cache, then `lake build`.
+if missing or stale, picks the target, names the Lean library, runs extract.py, then makes the
+docs the project's: README-post-bootstrap.md, its placeholders filled, becomes README.md, and
+CLAUDE.md loses its tool-only sections. Last, the Lean build: the Mathlib cache, then
+`lake build`.
 
 The target, unless --target names one (taken as given): a free, non-generic, `unsafe`-free
 `pub fn` from the crate's src/ that targets.toml's `features` compile in, simplest signature
@@ -394,9 +395,8 @@ def main() -> int:
         sys.exit(f"library name {lib!r} must match [A-Z][A-Za-z0-9]*: pass --lib")
     ws = pin_lockfile(name, repo, crate)
 
-    if not (extract.CHARON.exists() and extract.AENEAS.exists()):
-        print("==> build the toolchain (once)")
-        run(ROOT / "scripts/setup.sh", "toolchain", stdout=None)
+    print("==> build the toolchain if missing or stale")
+    run(ROOT / "scripts/setup.sh", "toolchain", stdout=None)
 
     keys = f'repo = "{name}"\ncrate = "{args.crate}"\n'
     head = bare.replace("[defaults]\n", "[defaults]\n" + keys, 1)
