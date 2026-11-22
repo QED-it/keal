@@ -41,7 +41,7 @@ else is built on it. It needs the [Setup](README-post-bootstrap.md#setup) prereq
 ```sh
 git clone -o keal git@github.com:QED-it/keal.git my-verification && cd my-verification
 git remote set-url --push keal no-push               # pull Keal updates, never push there
-ln -s "$PWD/keal" ~/.local/bin/keal                  # once: `keal` on PATH (any PATH dir)
+mkdir -p ~/.local/bin && ln -sf "$PWD/keal" ~/.local/bin/keal  # once: `keal` on PATH
 keal bootstrap https://github.com/OWNER/REPO         # or OWNER/REPO; --help for the options
 git add -A && git commit -m "Bootstrap OWNER/REPO"
 git remote add origin <project repo> && git push -u origin main
@@ -57,7 +57,9 @@ Mathlib cache and runs `lake build`. `--help` says how the target is picked. Nex
 
 `keal` is the one entry point: `keal COMMAND --help` gives each command's options. It works
 anywhere inside a Keal project, finds the project root above the working directory and runs
-that project's own copy, at its pins, so one `keal` on PATH serves every project.
+that project's own copy, at its pins, so one `keal` on PATH serves every project. That link
+points into the clone it was made from: moving or deleting the clone breaks `keal` everywhere
+until it is re-linked. Any directory on PATH works: `~/.local/bin` is not on macOS's default PATH.
 
 | Command | When |
 | --- | --- |

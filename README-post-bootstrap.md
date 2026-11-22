@@ -59,14 +59,16 @@ System libraries (e.g. `gmp` for zarith) are installed by opam through the platf
 manager. A clone of the project builds from the pinned commits:
 
 ```sh
-ln -s "$PWD/keal" ~/.local/bin/keal   # once per machine: `keal` on PATH (any PATH dir)
+mkdir -p ~/.local/bin && ln -sf "$PWD/keal" ~/.local/bin/keal  # once per machine: `keal` on PATH
 keal setup              # both stages, in order
 keal setup toolchain    # 1. fetch vendor/, build Charon + Aeneas (Rust + OCaml)
 keal setup lean         # 2. Mathlib cache, extraction, lake build
 ```
 
-`keal` runs the copy of whichever project it is called in, at that project's pins;
-`keal --help` lists its commands.
+`keal` runs the copy of whichever project it is called in, at that project's pins, and
+`keal --help` lists its commands. The link points into this clone: moving or deleting it breaks
+`keal` until re-linked. Any directory on PATH works: `~/.local/bin` is not on macOS's default
+PATH.
 
 Stage 2 needs stage 1's `vendor/aeneas` (a Lake path dependency) and binaries. It fetches only
 the Mathlib oleans the sources import, then compiles the Aeneas Lean library from source: a long
@@ -76,7 +78,7 @@ build, paid once, as later `lake build`s reuse `.lake/`.
 `keal` remote once:
 
 ```sh
-git remote add keal https://github.com/QED-it/keal
+git remote add keal git@github.com:QED-it/keal.git
 git remote set-url --push keal no-push               # pull Keal updates, never push there
 ```
 

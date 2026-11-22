@@ -8,7 +8,7 @@ keal: formal verification of Rust in Lean 4. One entry point for the pipeline's 
 Run anywhere inside a Keal project (a fresh clone of Keal, or a bootstrapped one): keal finds
 the project root above the working directory and runs that project's own scripts, at its pins.
 `keal` at the repo root is a link to this file; put one on PATH once, e.g.
-`ln -s "$PWD/keal" ~/.local/bin/keal`, and every project's `keal` resolves to its own copy.
+`ln -sf "$PWD/keal" ~/.local/bin/keal`, and every project's `keal` resolves to its own copy.
 """
 
 import os
