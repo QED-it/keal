@@ -6,8 +6,9 @@
 #                 for incremental rebuilds while iterating on a patches/pre/ patch
 #   lean ........ the Mathlib oleans, every target extracted into libs/, then `lake build`;
 #                 needs a target: run keal bootstrap first
-# Every input is pinned: repos.lock, the upstream Cargo.locks (cargo --locked), lean-toolchain,
-# vendor/charon/rust-toolchain and OPAM_REPO_SHA. Prerequisites: rustup, elan, opam, GNU make 4.
+# Pinned: repos.lock, the upstream Cargo.locks (cargo --locked), lean-toolchain,
+# vendor/charon/rust-toolchain and OPAM_REPO_SHA. Prerequisites, at whatever version is
+# installed: rustup, elan, opam, GNU make 4.
 set -euo pipefail
 
 # The header comment above is the help text.

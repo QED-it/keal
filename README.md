@@ -29,8 +29,10 @@ verification project in Lean 4.
 
 - **It translates.** Charon lowers Rust to LLBC (borrows made explicit), Aeneas turns LLBC into
   pure Lean functions. The proofs are about the Rust source itself, not a hand-written model.
-- **It pins.** The source, Charon, Aeneas, Lean and Mathlib are all pinned, so re-running on a
-  new commit re-derives the model instead of inviting drift.
+- **It pins.** The source, Charon, Aeneas, Lean and Mathlib are pinned by commit, so re-running
+  on a new commit re-derives the model instead of inviting drift. What no file pins, the
+  platform and cargo's environment above all, is
+  [named and recorded](README-post-bootstrap.md#what-is-pinned-what-is-not) with each run.
 - **It names the gaps.** Whatever falls outside Aeneas's supported subset is not silently lost:
   it surfaces as a named hole in a committed inventory, `docs/gap-report.md`, and each hole is
   closed on the record, by a patch, a hand-written fill or a trusted axiom.

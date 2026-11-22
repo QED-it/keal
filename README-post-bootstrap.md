@@ -2,8 +2,8 @@
 
 A [Keal](https://github.com/QED-it/keal) project: a reproducible pipeline that translates Rust to
 Lean 4 for proofs about the source itself. Charon lowers Rust to LLBC (borrows made explicit),
-Aeneas turns LLBC into pure Lean functions. Every input is pinned, so re-running it on a new
-commit re-derives the model instead of inviting drift. Whatever falls outside Aeneas's supported
+Aeneas turns LLBC into pure Lean functions. The source and the toolchain are pinned, so
+re-running it on a new commit re-derives the model instead of inviting drift. Whatever falls outside Aeneas's supported
 subset is not silently lost: it surfaces as a named hole in a committed inventory,
 `docs/gap-report.md`.
 
@@ -153,6 +153,8 @@ merged in, `*_extra` appended. Open `extractions/run.json` after any run to see 
 | `run` | the exit codes, `charon_rc` and `aeneas_rc`: `0` ok; `1` errors; negative, killed by that signal (`-11` is SIGSEGV, usually a stack overflow); `127`, the tool could not start; `null`, not run (Aeneas runs only if Charon wrote an llbc) |
 | `post` | the post-patches applied to the target's Lean, each with its `Gap:` line |
 | `pre` | the pre-patches applied to `vendor/` before Charon, each with its `Gap:` line; empty after `--local` |
+| `host` | the platform the run was on (`Linux x86_64`): Charon compiled the crate for it |
+| `env` | the cargo and rustc variables set in the run's environment (`RUSTFLAGS`, ...), with their values; empty when none was |
 | `not_for_commit` | empty for a full run on the pinned source; otherwise why its report must not be committed (`--local run`, `partial run (...)`) |
 
 ### The logs
@@ -181,10 +183,38 @@ The fixed flags, and why:
 | `-print-error-emitters`, `-print-error-diagnostics` | each error names the part of Aeneas that raised it |
 
 `keal extract --aeneas-args '...'` adds Aeneas flags for debugging; they show on the first line
-too. The environment is set by `scripts/extract.py`, the same for every tool and every run:
-`CARGO_INCREMENTAL=0`, `OCAMLRUNPARAM=b=1` (OCaml backtraces), `~/.cargo/bin` and `~/.elan/bin`
-first on `PATH`, stdin from `/dev/null`, and a 64 MB stack (`ulimit -s 65520`), which Charon
-needs.
+too. `scripts/extract.py` sets, for every tool and every run: `CARGO_INCREMENTAL=0`,
+`OCAMLRUNPARAM=b=1` (OCaml backtraces), `~/.cargo/bin` and `~/.elan/bin` first on `PATH`, stdin
+from `/dev/null`, and a 64 MB stack (`ulimit -s 65520`), which Charon needs. The rest of the
+environment is the shell's.
+
+### What is pinned, what is not
+
+Pinned, each by a file in the repo:
+
+| Input | Pinned by |
+| --- | --- |
+| the source, Charon, Aeneas | `repos.lock`, by commit |
+| the Rust nightly Charon compiles the crate with | `vendor/charon/rust-toolchain`, so by the Charon pin |
+| the source's dependencies | its `Cargo.lock` and `cargo --locked` (a pre-patch adds the lockfile when the source tracks none) |
+| the cargo features | `targets.toml`: the default ones plus `features` |
+| Lean, Mathlib and its dependencies | `lean-toolchain`, `lake-manifest.json` |
+| the OCaml packages Aeneas builds with | `OPAM_REPO_SHA` in `scripts/setup.sh` |
+
+Not pinned:
+
+- **The platform.** Charon compiles the crate for the machine it runs on, so code selected by
+  `cfg` (a 32- or 64-bit backend, SIMD, an OS) follows the host: the model extracted on a laptop
+  can differ from CI's. `run.json` records the host, and CI's run is the reference: it fails
+  if the committed gap report differs from its own.
+- **cargo's environment.** `RUSTFLAGS` and the like, and a `~/.cargo/config.toml`, reach the
+  build as they are. `run.json` records the variables, and `keal extract` prints them when any
+  is set; it does not see a config file.
+- **Mathlib's oleans.** `keal fetch mathlib` downloads them prebuilt from Mathlib's cache
+  server, for the pinned commit. Lean loads them as downloaded: they are not rebuilt or
+  re-checked here.
+- **The prerequisites.** `rustup`, `elan`, `opam`, `make` and the system libraries are whatever
+  the machine has.
 
 ### What is cleared, what is kept
 

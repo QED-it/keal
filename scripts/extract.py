@@ -34,6 +34,7 @@ PIPELINE
 import argparse
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -74,6 +75,10 @@ POST_PATCH_DIR = gap_report.POST_PATCH_DIR
 
 
 # --- environment ----------------------------------------------------------
+
+# What cargo and rustc also read from the environment: no file pins it, so run.json records it.
+RUST_ENV = re.compile(r"RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_(RUSTFLAGS|TARGET)"
+                      r"|CARGO_TARGET_\w+_RUSTFLAGS|RUSTC|RUSTC_(WORKSPACE_)?WRAPPER")
 
 
 def build_env() -> dict:
@@ -445,8 +450,15 @@ def main() -> int:
     else:
         run["not_for_commit"] = "" if run["targets"] else "nothing ran"
 
+    env = build_env()
+    # Not pinned: Charon compiles the crate for this machine, with these variables.
+    run["host"] = f"{platform.system()} {platform.machine()}"
+    run["env"] = {k: v for k, v in sorted(env.items()) if RUST_ENV.fullmatch(k)}
+    if run["env"]:
+        print(f"==> not pinned, from the environment: {', '.join(run['env'])}\n")
+
     aeneas = [str(AENEAS), *shlex.split(args.aeneas_args)]
-    extract_targets(run, out, only, aeneas, build_env())
+    extract_targets(run, out, only, aeneas, env)
     run_file.write_text(json.dumps(run, indent=1) + "\n")
 
     print()
