@@ -9,8 +9,6 @@ Be compact. No redundant or trivial info.
 
 Plain ASCII punctuation in all prose and docs: `-` not an em dash, `->` not an arrow.
 
-Never add a `Co-Authored-By` trailer or any Claude/AI attribution to commits or PRs.
-
 ## Keal
 
 `keal --help` lists the commands, `keal COMMAND --help` each one's options. `keal` is installed,
