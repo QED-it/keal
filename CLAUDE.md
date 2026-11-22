@@ -19,9 +19,9 @@ never-merged `test/<name>` branch, then clean up: README "Developing Keal".
 
 ## Scripts
 
-`keal --help` lists the commands, `scripts/README.md` maps them to the scripts. `scripts/*.py` have no dependencies beyond the
-stdlib. Lint config is `ruff.toml`; CI runs the same check. After heavy edits, lint with ruff
-(via `uvx`, so nothing is installed):
+`keal --help` lists the commands, `scripts/README.md` maps them to the scripts. `scripts/*.py`
+have no dependencies beyond the stdlib. Lint config is `ruff.toml`; CI runs the same check. After
+heavy edits, lint with ruff (via `uvx`, so nothing is installed):
 
 ```sh
 ./keal check lint
