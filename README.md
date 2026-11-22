@@ -40,7 +40,7 @@ verification project in Lean 4.
   the run that produced its model.
 - **It structures the project.** Pins, targets, patches, the generated model, the hand-written
   fills, specs and proofs, differential tests: each has its place, and CI checks them all on
-  every push.
+  every pull request and every push to `main`.
 
 ## The moving pieces
 
@@ -68,7 +68,7 @@ verification project in Lean 4.
 | `extractions/` | the record of the last run: `run.json`, each tool's log, the intermediate files |
 | `tests/difftest/` | differential tests: Lean and Rust on the same inputs, outputs compared |
 | `keal`, `scripts/` | the commands, below |
-| `.github/workflows/lean.yml` | CI: extraction, the checks and `lake build` on every push |
+| `.github/workflows/lean.yml` | CI: extraction, the checks and `lake build` on every pull request and push to `main` |
 
 Every piece is detailed in [README-post-bootstrap.md](README-post-bootstrap.md), which becomes
 the README of each bootstrapped project: setup, layout, extraction,
