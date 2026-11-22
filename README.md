@@ -14,16 +14,16 @@
 
 ---
 
-**Keal = keel + Lean.** A keel is the spine of a ship: it runs the full length of the hull, holds
+**Keal = Keel + Lean.** A keel is the spine of a ship: it runs the full length of the hull, holds
 the frames together and keeps the vessel upright. It sits below the waterline, out of sight, and
-nothing ships without one. Keal is the keel of a Rust
+nothing ships without one. Keal is the spine of a Rust
 verification project, built in Lean: it ties the source, the extraction toolchain, the Lean
 model and the proofs into one structure that stays true as the code moves.
 
 Keal is a reproducible pipeline that translates Rust to Lean 4 for proofs about the source
 itself: Charon lowers Rust to LLBC (borrows made explicit), Aeneas turns LLBC into pure Lean
 functions. Every input is pinned, so re-running Keal on a new commit re-derives the model instead
-of inviting drift - the project stays on an even keel. Whatever falls outside Aeneas's supported
+of inviting drift. Whatever falls outside Aeneas's supported
 subset is not silently lost: it surfaces as a named hole in a committed inventory,
 `docs/gap-report.md`.
 
@@ -32,10 +32,10 @@ organised: the repo layout, scope files, and where specs and proofs live. The pi
 layout of a verification project are in [README-post-bootstrap.md](README-post-bootstrap.md):
 bootstrap fills its `{{...}}` placeholders and makes it the project's README.
 
-## Usage: lay the keel for a Rust repo
+## Usage: Setup for a Rust repo
 
 To formally verify the Rust code in a given repo, a clone of Keal is bootstrapped from it and
-becomes the verification project. Bootstrapping is laying the keel: it runs once, and everything
+becomes the verification project. Bootstrapping runs once, and everything
 else is built on it. It needs the [Setup](README-post-bootstrap.md#setup) prerequisites.
 
 ```sh
@@ -97,4 +97,4 @@ git push origin --delete test/<name>                # if pushed
 
 ## The Story Behind the Logo
 
-The logo is a hull with its keel beneath it: the keel in Keal. Funnily enough, the shape looks like the tee `⊤` logical symbol.
+The logo is a hull with its keel beneath it. Funnily enough, the shape looks like the tee `⊤` logical symbol.
