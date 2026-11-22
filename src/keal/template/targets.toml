@@ -6,6 +6,9 @@
 # file in seconds, with no toolchain.
 #
 # TOP LEVEL
+#   keal_version  the Keal this project is built with: `keal` at another version refuses to
+#                 run, so a laptop and CI render the same gap report. `keal bootstrap` sets it;
+#                 to upgrade, install the new keal, set it here, re-run `keal extract`.
 #   features      list of cargo features, beside the default ones, for every target
 #   [defaults]    any per-target key below; a target that leaves a key out takes it from here
 #   [[target]]    one per extraction unit: one Charon + Aeneas run each
@@ -43,6 +46,9 @@
 #   start_from = ["crate::encryption::pedersen"]
 #   opaque_extra = ["curve25519_dalek::_"]
 #   proves = [{ theorem = "binding", item = "PedersenCommitment" }]
+
+# The Keal version every run of this project uses; `keal bootstrap` fills it in.
+keal_version = ""
 
 # Cargo features the crate is built with, beside its default ones: one set, for every target.
 # Empty, the defaults only; name a feature (e.g. ["zsa-issuance"]) to translate items behind it.

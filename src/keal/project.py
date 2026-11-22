@@ -7,7 +7,10 @@ targets.toml and repos.lock. The package holds no project state of its own, so o
 import os
 import shutil
 import sys
+import tomllib
 from pathlib import Path
+
+from keal import __version__
 
 # Both files make a directory a Keal project.
 MARKERS = ("targets.toml", "repos.lock")
@@ -17,6 +20,9 @@ SH = Path(__file__).resolve().parent / "sh"
 # tools skip dot-files, and a real .gitignore or .github/ would act on this repo.
 TEMPLATE = Path(__file__).resolve().parent / "template"
 DOT = "dot-"
+# targets.toml's pin of Keal itself, as the template spells it unset: init fills it in.
+VERSION_KEY = "keal_version"
+UNSET = f'{VERSION_KEY} = ""'
 # Made by init, not copied: a wheel holds no symlinks. Claude Code reads .claude/.
 LINKS = {".claude": ".agent"}
 
@@ -34,6 +40,21 @@ def root() -> Path:
         sys.exit(f"keal: not inside a Keal project (no {' + '.join(MARKERS)} at or above "
                  f"{Path.cwd()})")
     return found
+
+
+def check_version(root: Path) -> None:
+    """Exit unless this keal is the one `root` pins. The gap report CI checks is a function of
+    the tool too: two versions on one project would disagree over a file both write."""
+    try:
+        want = tomllib.loads((root / MARKERS[0]).read_text()).get(VERSION_KEY)
+    except tomllib.TOMLDecodeError as e:
+        sys.exit(f"{MARKERS[0]}: {e}")
+    if want == __version__:
+        return
+    pinned = f"pins keal {want}" if want else f"pins no keal: it has no {VERSION_KEY}"
+    sys.exit(f"keal: this is keal {__version__}, and {root / MARKERS[0]} {pinned}.\n"
+             + (f"Install keal {want}, or to" if want else "To") + f" move the project to this "
+             f'one set {VERSION_KEY} = "{__version__}" there, then re-run keal extract.')
 
 
 def sh(script: str, *args: str) -> list[str]:
@@ -70,6 +91,8 @@ def init(dest: Path) -> list[Path]:
     for src, rel in files:
         (dest / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dest / rel)
+    targets = dest / MARKERS[0]
+    targets.write_text(targets.read_text().replace(UNSET, f'{VERSION_KEY} = "{__version__}"', 1))
     for link, to in LINKS.items():
         os.symlink(to, dest / link)
     return [rel for _, rel in files] + [Path(link) for link in LINKS]

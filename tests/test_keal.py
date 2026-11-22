@@ -128,6 +128,33 @@ class Template(Case):
         self.assertIn("valid", self.ok(keal("extract", "--dry-run", cwd=self.tmp)))
 
 
+class Version(Case):
+    def pin(self, root: Path, line: str) -> None:
+        targets = root / "targets.toml"
+        targets.write_text(targets.read_text().replace(f'keal_version = "{__version__}"\n', line))
+
+    def test_init_pins_this_keal(self):
+        project.init(self.tmp)
+        self.assertIn(f'keal_version = "{__version__}"\n', (self.tmp / "targets.toml").read_text())
+
+    def test_another_version_is_refused(self):
+        root = self.new_project()
+        self.pin(root, 'keal_version = "0.0.1"\n')
+        for args in (["extract", "--dry-run"], ["check", "targets"], ["fetch", "repos"]):
+            with self.subTest(args[0]):
+                p = keal(*args, cwd=root)
+                self.assertEqual(p.returncode, 1)
+                self.assertIn("pins keal 0.0.1", p.stderr)
+        self.ok(keal("extract", "--help", cwd=root))
+
+    def test_no_pin_is_refused(self):
+        root = self.new_project()
+        self.pin(root, "")
+        p = keal("extract", "--dry-run", cwd=root)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("no keal_version", p.stderr)
+
+
 class Bootstrap(Case):
     def test_starts_a_project_then_refuses_a_nested_one(self):
         # A toolchain repo's name stops bootstrap right after the project is written, before
@@ -168,6 +195,7 @@ class Pipeline(Case):
         run = json.loads((root / "extractions/run.json").read_text())
         self.assertEqual(run["env"], {"RUSTFLAGS": "--cfg x"})
         self.assertTrue(run["host"])
+        self.assertEqual(run["keal"], __version__)
         self.assertEqual(run["not_for_commit"], "--local run")
         self.assertEqual(run["targets"][0]["run"], {"charon_rc": 0, "aeneas_rc": 0})
 

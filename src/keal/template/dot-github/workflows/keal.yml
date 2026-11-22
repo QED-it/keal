@@ -31,10 +31,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # pipx is on the runner image.
+      # At the version targets.toml pins, a `v` tag of the Keal repo: another keal would refuse
+      # to run. pipx is on the runner image.
       - &install-keal
         name: Install keal
-        run: pipx install "$KEAL"
+        run: |
+          version="$(sed -n 's/^keal_version *= *"\(.*\)".*/\1/p' targets.toml)"
+          pipx install "$KEAL@v$version"
 
       # What the binaries are built from: the charon and aeneas pins and pre-patches, and keal,
       # whose setup.sh builds them.

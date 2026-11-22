@@ -84,9 +84,12 @@ Keal is a Python package with one command, `keal`. It needs Python 3.11+ and not
 the standard library:
 
 ```sh
-pipx install git+ssh://git@github.com/QED-it/keal.git     # or: uv tool install git+ssh://...
+pipx install git+ssh://git@github.com/QED-it/keal.git@v0.1.0   # or: uv tool install ...
 keal --version
 ```
+
+A project pins the Keal version it is built with (`keal_version` in its `targets.toml`), and
+`keal` refuses to work on a project that pins another: install the one it names.
 
 The rest of the prerequisites (`rustup`, `elan`, `opam`, GNU `make`) are what a project builds
 with: [Setup](src/keal/template/README.md#setup).
@@ -156,6 +159,9 @@ bootstrap again:
 find . -mindepth 1 -maxdepth 1 ! -name vendor ! -name .lake -exec rm -rf {} +
 rm -rf vendor/<repo>                                # the source and its cargo build
 ```
+
+A release is a version and its tag: set `__version__` in `src/keal/__init__.py`, commit, then
+`git tag v<version>` and push the tag. Projects install by that tag, and their CI does too.
 
 ## The Story Behind the Logo
 

@@ -42,7 +42,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from keal import gap_report, project
+from keal import __version__, gap_report, project
 
 # The project and its translator binaries, set by bind().
 ROOT = CHARON = AENEAS = None
@@ -120,7 +120,7 @@ def check_keys(where: str, table: dict, allowed: set):
 def parse_targets() -> dict:
     """targets.toml -> the run.json skeleton: its validated targets."""
     data = tomllib.loads((ROOT / TARGETS_FILE).read_text())
-    check_keys(TARGETS_FILE, data, {"features", "defaults", "target"})
+    check_keys(TARGETS_FILE, data, {project.VERSION_KEY, "features", "defaults", "target"})
     # One feature set for every target: names cargo joins with commas, so none in a name.
     features = data.get("features", [])
     if not isinstance(features, list) or not all(
@@ -169,7 +169,8 @@ def parse_targets() -> dict:
         targets.append(t | {"dest": f"{LIB_DIR}/{MODEL_DIR}/{name}", "args": args, "cargo": cargo})
 
     check_patch_dirs(seen, pinned)
-    return {"features": features, "targets": targets}
+    # cli.py checked the pin: the version here is both the project's and the running one.
+    return {"keal": __version__, "features": features, "targets": targets}
 
 
 # --- patches --------------------------------------------------------------

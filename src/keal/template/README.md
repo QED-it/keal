@@ -71,15 +71,17 @@ Stage 2 needs stage 1's `vendor/aeneas` (a Lake path dependency) and binaries. I
 the Mathlib oleans the sources import, then compiles the Aeneas Lean library from source: a long
 build, paid once, as later `lake build`s reuse `.lake/`.
 
-The project holds no copy of Keal: an update is a newer `keal` installed. The files `keal
-bootstrap` wrote here (the lakefile, the CI workflow, the skills) are the project's from then
-on.
+The project holds no copy of Keal, it pins a version of it: `keal_version` in `targets.toml`.
+`keal` at another version refuses to run here, and CI installs that one, so every run of the
+project renders the same gap report. To upgrade, install the new `keal`, set `keal_version`,
+re-run `keal extract` and commit the two together. The files `keal bootstrap` wrote here (the
+lakefile, the CI workflow, the skills) are the project's from then on.
 
 ## Layout
 
 ```
 repos.lock                 the pinned repos: toolchain + source (shallow checkouts in vendor/)
-targets.toml               what is extracted: one Charon + Aeneas run per target
+targets.toml               what is extracted: one Charon + Aeneas run per target; the Keal pin
 patches/pre/<repo>/        Rust rewrites, applied by `keal fetch repos`
 patches/post/              Lean rewrites of the generated model, applied by `keal extract`
 libs/<Lib>/Model/<Target>/ Aeneas output (gitignored) + hand-written *External.lean fills
@@ -139,6 +141,7 @@ merged in, `*_extra` appended. Open `extractions/run.json` after any run to see 
 
 | Key | What it records |
 | --- | --- |
+| `keal` | the Keal version that ran: `targets.toml`'s `keal_version` |
 | `features` | the cargo features every target is built with |
 | `repo`, `crate` | where Charon ran: `vendor/<repo>/<crate>`, at the `repos.lock` pin |
 | `start_from`, `opaque`, `exclude`, `include` | the item lists, after merging |
@@ -190,6 +193,7 @@ Pinned, each by a file in the repo:
 
 | Input | Pinned by |
 | --- | --- |
+| Keal | `keal_version` in `targets.toml` |
 | the source, Charon, Aeneas | `repos.lock`, by commit |
 | the Rust nightly Charon compiles the crate with | `vendor/charon/rust-toolchain`, so by the Charon pin |
 | the source's dependencies | its `Cargo.lock` and `cargo --locked` (a pre-patch adds the lockfile when the source tracks none) |
