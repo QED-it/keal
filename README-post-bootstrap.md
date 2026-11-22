@@ -119,6 +119,11 @@ inventory to `docs/gap-report.md`. A partial or `--local` run's inventory is mar
 commit; CI checks the committed one against a full run. The pipeline's only edits to generated
 code are the post-patches and one linter option (`sync_dest` in `scripts/extract.py`).
 
+`extractions/` is the record of the last run: `run.json` (every target as resolved, the exact
+Charon flags, the exit codes, the patches applied), each tool's log headed by its exact command,
+the llbcs and the staged Lean. Keal's README, [What a run
+records](https://github.com/QED-it/keal#what-a-run-records), describes each file.
+
 ## Guardrails
 
 CI (`.github/workflows/lean.yml`) builds Charon + Aeneas, extracts every target and runs
