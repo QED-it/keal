@@ -25,9 +25,9 @@ git remote add origin <project repo> && git push -u origin main
 ```
 
 `bootstrap.py` runs once. It pins the repo in `repos.lock`, builds Charon and Aeneas if missing
-(`setup.sh toolchain`, ~25m once), picks one target that extracts clean (or takes `--target`),
-names the Lean library after the crate (or `--lib`), extracts it, then fetches the Mathlib cache
-and runs `lake build`. `--help` says how the target is picked. Next:
+or stale (`setup.sh toolchain`, ~25m once), picks one target that extracts clean (or takes
+`--target`), names the Lean library after the crate (or `--lib`), extracts it, then fetches the
+Mathlib cache and runs `lake build`. `--help` says how the target is picked. Next:
 [After bootstrap](README-post-bootstrap.md#after-bootstrap).
 
 ## Developing the tool
