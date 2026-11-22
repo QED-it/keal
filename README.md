@@ -20,17 +20,59 @@ nothing ships without one. Keal is the spine of a Rust
 verification project, built in Lean: it ties the source, the extraction toolchain, the Lean
 model and the proofs into one structure that stays true as the code moves.
 
-Keal is a reproducible pipeline that translates Rust to Lean 4 for proofs about the source
-itself: Charon lowers Rust to LLBC (borrows made explicit), Aeneas turns LLBC into pure Lean
-functions. Every input is pinned, so re-running Keal on a new commit re-derives the model instead
-of inviting drift. Whatever falls outside Aeneas's supported
-subset is not silently lost: it surfaces as a named hole in a committed inventory,
-`docs/gap-report.md`.
+## What Keal does
 
-Keal is more than an extraction wrapper. It also sets out how a verification project is
-organised: the repo layout, scope files, and where specs and proofs live. The pipeline, setup and
-layout of a verification project are in [README-post-bootstrap.md](README-post-bootstrap.md):
-bootstrap fills its `{{...}}` placeholders and makes it the project's README.
+Keal helps you structure and extract Rust into Lean. It orchestrates
+[Charon](https://github.com/AeneasVerif/charon) and [Aeneas](https://github.com/AeneasVerif/aeneas),
+which translate Rust to Lean, and ships a project structure that acts as the backbone of a Rust
+verification project in Lean 4.
+
+- **It translates.** Charon lowers Rust to LLBC (borrows made explicit), Aeneas turns LLBC into
+  pure Lean functions. The proofs are about the Rust source itself, not a hand-written model.
+- **It pins.** The source, Charon, Aeneas, Lean and Mathlib are all pinned, so re-running on a
+  new commit re-derives the model instead of inviting drift.
+- **It names the gaps.** Whatever falls outside Aeneas's supported subset is not silently lost:
+  it surfaces as a named hole in a committed inventory, `docs/gap-report.md`, and each hole is
+  closed on the record, by a patch, a hand-written fill or a trusted axiom.
+- **It records every run.** Each extraction leaves an audit trail: every Charon and Aeneas call
+  with its exact command line and exit code, their full logs and the intermediate files. Anyone
+  can review how the Lean was produced, and re-run any step by hand. A proof is only as good as
+  the run that produced its model.
+- **It structures the project.** Pins, targets, patches, the generated model, the hand-written
+  fills, specs and proofs, differential tests: each has its place, and CI checks them all on
+  every push.
+
+## The moving pieces
+
+```
+  repos.lock + targets.toml       the pinned source and toolchain; which items to translate
+             |
+             |  keal extract: Charon, then Aeneas, every call recorded in extractions/
+             v
+  libs/<Lib>/Model/<Target>/      the generated Lean model, and its named holes
+             +
+         your Lean                fills for the holes, specs, proofs
+             |
+             |  lake build
+             v
+  kernel-checked theorems about the Rust source
+```
+
+| Piece | What it is |
+| --- | --- |
+| `repos.lock` | the pins: the source under verification, Charon, Aeneas |
+| `targets.toml` | what to translate: one Charon + Aeneas run per target |
+| `patches/pre/`, `patches/post/` | rewrites of the Rust before Charon, of the Lean after Aeneas, each naming the gap it closes |
+| `libs/<Lib>/` | the Lean library: the generated model, your fills, specs and proofs |
+| `docs/gap-report.md` | the inventory of what did not translate, committed and reviewed in the diff |
+| `extractions/` | the record of the last run: `run.json`, each tool's log, the intermediate files |
+| `tests/difftest/` | differential tests: Lean and Rust on the same inputs, outputs compared |
+| `keal`, `scripts/` | the commands, below |
+| `.github/workflows/lean.yml` | CI: extraction, the checks and `lake build` on every push |
+
+Every piece is detailed in [README-post-bootstrap.md](README-post-bootstrap.md), which becomes
+the README of each bootstrapped project: setup, layout, extraction,
+[what a run records](README-post-bootstrap.md#what-a-run-records), and the next steps.
 
 ## Usage: Setup for a Rust repo
 
@@ -69,116 +111,6 @@ that project's own copy, at its pins, so one `keal` on PATH serves every project
 | `keal fetch repos\|mathlib` | The pinned sources, or the Mathlib cache; the commands above run it. |
 
 The commands are the scripts in `scripts/`, which still run directly.
-
-## What a run records
-
-A proof about the model is only as good as the run that produced the model: a wrong flag, a
-skipped target or an ignored exit code, and every theorem downstream is about the wrong thing.
-So `keal extract` hides nothing. It keeps a complete record of each run in `extractions/`
-(gitignored; or the `OUT_DIR` it is given): what ran, on what, with which flags, and how it
-ended. Each step can be re-run by hand from the record.
-
-```
-extractions/
-  run.json                  the run as data: every target, its flags, its exit codes
-  charon-<Target>.log       Charon's exact command line, then its output
-  aeneas-<Target>.log       Aeneas's exact command line, then its output
-  <Target>.llbc             Charon's output, Aeneas's input
-  <Lib>/Model/<Target>/     Aeneas's Lean, post-patched, before the copy into libs/
-```
-
-### `run.json`
-
-Written once, after the last target, so a `run.json` always describes a finished run: a run
-that dies midway leaves none. Each target appears as resolved, not as written: `[defaults]`
-merged in, `*_extra` appended. From the example project, trimmed:
-
-```json
-{
- "features": [],
- "targets": [
-  {
-   "repo": "zk-elgamal-proof",
-   "crate": "zk-sdk",
-   "opaque": ["curve25519_dalek::_", "...", "core::_", "alloc::_", "std::_"],
-   "exclude": ["{serde_core::ser::Serialize<_>}", "{serde_core::de::Deserialize<_>}"],
-   "include": ["core::option::Option", "..."],
-   "name": "PedersenSlice",
-   "start_from": ["crate::encryption::pedersen::PedersenCommitment", "..."],
-   "proves": [],
-   "dest": "libs/Example/Model/PedersenSlice",
-   "args": ["--start-from", "crate::encryption::pedersen::PedersenCommitment", "...",
-            "--opaque", "curve25519_dalek::_", "..."],
-   "cargo": [],
-   "run": {"charon_rc": 0, "aeneas_rc": 0},
-   "post": []
-  }
- ],
- "pre": [],
- "not_for_commit": ""
-}
-```
-
-| Key | What it records |
-| --- | --- |
-| `features` | the cargo features every target is built with |
-| `repo`, `crate` | where Charon ran: `vendor/<repo>/<crate>`, at the `repos.lock` pin |
-| `start_from`, `opaque`, `exclude`, `include` | the item lists, after merging |
-| `args` | the same lists as the exact Charon flags passed |
-| `cargo` | the flags passed through to cargo (`--features ...`) |
-| `dest` | where the model is synced in `libs/`, derived from the name |
-| `proves` | the theorems the target claims, for the gap report |
-| `run` | the exit codes, `charon_rc` and `aeneas_rc`: `0` ok; `1` errors; negative, killed by that signal (`-11` is SIGSEGV, usually a stack overflow); `127`, the tool could not start; `null`, not run (Aeneas runs only if Charon wrote an llbc) |
-| `post` | the post-patches applied to the target's Lean, each with its `Gap:` line |
-| `pre` | the pre-patches applied to `vendor/` before Charon, each with its `Gap:` line; empty after `--local` |
-| `not_for_commit` | empty for a full run on the pinned source; otherwise why its report must not be committed (`--local run`, `partial run (...)`) |
-
-### The logs
-
-Each log starts with the exact command, working directory included (absolute paths in the
-log), then the tool's stdout and stderr as it printed them. Pasted into a shell, the first line
-re-runs that step:
-
-```
-$ cd vendor/<repo>/<crate> && vendor/charon/bin/charon cargo --preset=aeneas --sysroot=default \
-    <args> --dest-file extractions/<Target>.llbc -- --locked <cargo>
-$ vendor/aeneas/bin/aeneas -backend lean -split-files -use-lean-modules false -no-progress-bar \
-    -print-error-emitters -print-error-diagnostics extractions/<Target>.llbc \
-    -dest extractions -subdir <Lib>/Model/<Target>
-```
-
-The fixed flags, and why:
-
-| Flag | Why |
-| --- | --- |
-| `--preset=aeneas` | Charon's output in the form Aeneas reads |
-| `--sysroot=default` | std is not re-translated: it is opaque for every target |
-| `-- --locked` | cargo resolves exactly the committed `Cargo.lock`: no silent dependency drift |
-| `-split-files` | also writes `*External_Template.lean`: the holes, the trusted surface |
-| `-use-lean-modules false`, `-subdir` | plain Lean files, importing each other by their path under `libs/` |
-| `-print-error-emitters`, `-print-error-diagnostics` | each error names the part of Aeneas that raised it |
-
-`keal extract --aeneas-args '...'` adds Aeneas flags for debugging; they show on the first line
-too. The environment is set by `scripts/extract.py`, the same for every tool and every run:
-`CARGO_INCREMENTAL=0`, `OCAMLRUNPARAM=b=1` (OCaml backtraces), `~/.cargo/bin` and `~/.elan/bin`
-first on `PATH`, stdin from `/dev/null`, and a 64 MB stack (`ulimit -s 65520`), which Charon
-needs.
-
-### What is cleared, what is kept
-
-Before a target runs, its llbc and staged Lean are deleted, so an earlier run's output cannot
-pass for this one's; its logs are overwritten. Files of a target no longer in `targets.toml`
-(renamed or removed) stay: `run.json` lists exactly what this run ran, so anything it does not
-list is from an earlier run.
-
-### From the record to the report
-
-`docs/gap-report.md` is computed from `run.json`, the files on disk and the llbc's own error
-flag, never by parsing the logs. Its "Where to look" section names the logs of every target
-that is not clean, and `keal gap-report extractions` re-renders it from the record alone. The
-report is committed, so a reviewer sees what changed in the diff; CI re-runs a full extraction
-and fails if the committed report or `libs/` differ from it, and on a failure uploads
-`extractions/` (llbcs aside) as the `extraction-diagnostics` artifact, kept 4 days.
 
 ## Developing Keal
 

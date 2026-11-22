@@ -119,10 +119,88 @@ inventory to `docs/gap-report.md`. A partial or `--local` run's inventory is mar
 commit; CI checks the committed one against a full run. The pipeline's only edits to generated
 code are the post-patches and one linter option (`sync_dest` in `scripts/extract.py`).
 
-`extractions/` is the record of the last run: `run.json` (every target as resolved, the exact
-Charon flags, the exit codes, the patches applied), each tool's log headed by its exact command,
-the llbcs and the staged Lean. Keal's README, [What a run
-records](https://github.com/QED-it/keal#what-a-run-records), describes each file.
+## What a run records
+
+A proof about the model is only as good as the run that produced the model.
+So `keal extract` hides nothing. It keeps a complete record of each run in `extractions/`
+(gitignored; or the `OUT_DIR` it is given): what ran, on what, with which flags, and how it
+ended. Each step can be re-run by hand from the record.
+
+```
+extractions/
+  run.json                  the run as data: every target, its flags, its exit codes
+  charon-<Target>.log       Charon's exact command line, then its output
+  aeneas-<Target>.log       Aeneas's exact command line, then its output
+  <Target>.llbc             Charon's output, Aeneas's input
+  {{lib}}/Model/<Target>/     Aeneas's Lean, post-patched, before the copy into libs/
+```
+
+### `run.json`
+
+Written once, after the last target, so a `run.json` always describes a finished run: a run
+that dies midway leaves none. Each target appears as resolved, not as written: `[defaults]`
+merged in, `*_extra` appended. Open `extractions/run.json` after any run to see one.
+
+| Key | What it records |
+| --- | --- |
+| `features` | the cargo features every target is built with |
+| `repo`, `crate` | where Charon ran: `vendor/<repo>/<crate>`, at the `repos.lock` pin |
+| `start_from`, `opaque`, `exclude`, `include` | the item lists, after merging |
+| `args` | the same lists as the exact Charon flags passed |
+| `cargo` | the flags passed through to cargo (`--features ...`) |
+| `dest` | where the model is synced in `libs/`, derived from the name |
+| `proves` | the theorems the target claims, for the gap report |
+| `run` | the exit codes, `charon_rc` and `aeneas_rc`: `0` ok; `1` errors; negative, killed by that signal (`-11` is SIGSEGV, usually a stack overflow); `127`, the tool could not start; `null`, not run (Aeneas runs only if Charon wrote an llbc) |
+| `post` | the post-patches applied to the target's Lean, each with its `Gap:` line |
+| `pre` | the pre-patches applied to `vendor/` before Charon, each with its `Gap:` line; empty after `--local` |
+| `not_for_commit` | empty for a full run on the pinned source; otherwise why its report must not be committed (`--local run`, `partial run (...)`) |
+
+### The logs
+
+Each log starts with the exact command, working directory included (absolute paths in the
+log), then the tool's stdout and stderr as it printed them. Pasted into a shell, the first line
+re-runs that step:
+
+```
+$ cd vendor/<repo>/<crate> && vendor/charon/bin/charon cargo --preset=aeneas --sysroot=default \
+    <args> --dest-file extractions/<Target>.llbc -- --locked <cargo>
+$ vendor/aeneas/bin/aeneas -backend lean -split-files -use-lean-modules false -no-progress-bar \
+    -print-error-emitters -print-error-diagnostics extractions/<Target>.llbc \
+    -dest extractions -subdir {{lib}}/Model/<Target>
+```
+
+The fixed flags, and why:
+
+| Flag | Why |
+| --- | --- |
+| `--preset=aeneas` | Charon's output in the form Aeneas reads |
+| `--sysroot=default` | std is not re-translated: it is opaque for every target |
+| `-- --locked` | cargo resolves exactly the committed `Cargo.lock`: no silent dependency drift |
+| `-split-files` | also writes `*External_Template.lean`: the holes, the trusted surface |
+| `-use-lean-modules false`, `-subdir` | plain Lean files, importing each other by their path under `libs/` |
+| `-print-error-emitters`, `-print-error-diagnostics` | each error names the part of Aeneas that raised it |
+
+`keal extract --aeneas-args '...'` adds Aeneas flags for debugging; they show on the first line
+too. The environment is set by `scripts/extract.py`, the same for every tool and every run:
+`CARGO_INCREMENTAL=0`, `OCAMLRUNPARAM=b=1` (OCaml backtraces), `~/.cargo/bin` and `~/.elan/bin`
+first on `PATH`, stdin from `/dev/null`, and a 64 MB stack (`ulimit -s 65520`), which Charon
+needs.
+
+### What is cleared, what is kept
+
+Before a target runs, its llbc and staged Lean are deleted, so an earlier run's output cannot
+pass for this one's; its logs are overwritten. Files of a target no longer in `targets.toml`
+(renamed or removed) stay: `run.json` lists exactly what this run ran, so anything it does not
+list is from an earlier run.
+
+### From the record to the report
+
+`docs/gap-report.md` is computed from `run.json`, the files on disk and the llbc's own error
+flag, never by parsing the logs. Its "Where to look" section names the logs of every target
+that is not clean, and `keal gap-report extractions` re-renders it from the record alone. The
+report is committed, so a reviewer sees what changed in the diff; CI re-runs a full extraction
+and fails if the committed report or `libs/` differ from it, and on a failure uploads
+`extractions/` (llbcs aside) as the `extraction-diagnostics` artifact, kept 4 days.
 
 ## Guardrails
 
