@@ -16,9 +16,9 @@
 
 **Keal = Keel + Lean.** A keel is the spine of a ship: it runs the full length of the hull, holds
 the frames together and keeps the vessel upright. It sits below the waterline, out of sight, and
-nothing ships without one. Keal is the spine of a Rust
-verification project, built in Lean: it ties the source, the extraction toolchain, the Lean
-model and the proofs into one structure that stays true as the code moves.
+nothing ships without one. Keal is the spine of a Rust verification project, built in Lean: it
+ties the source, the extraction toolchain, the Lean model and the proofs into one structure that
+stays true as the code moves.
 
 ## What Keal does
 
@@ -94,7 +94,7 @@ A project pins the Keal version it is built with (`keal_version` in its `targets
 The rest of the prerequisites (`rustup`, `elan`, `opam`, GNU `make`) are what a project builds
 with: [Setup](src/keal/template/README.md#setup).
 
-## Usage: Setup for a Rust repo
+## Usage: setup for a Rust repo
 
 To formally verify the Rust code in a given repo, `keal bootstrap` starts a verification
 project for it, in an empty directory. Bootstrapping runs once, and everything else is built on
@@ -170,6 +170,7 @@ A release is a version and its tag: set `__version__` in `src/keal/__init__.py` 
 `keal_version` in the example's `targets.toml` (a test holds the two together), commit, then
 `git tag v<version>` and push the tag. Projects install by that tag, and their CI does too.
 
-## The Story Behind the Logo
+## The story behind the logo
 
-The logo is a hull with its keel beneath it. Funnily enough, the shape looks like the tee `⊤` logical symbol.
+The logo is a hull with its keel beneath it. Funnily enough, the shape looks like the tee `⊤`
+logical symbol.

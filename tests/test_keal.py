@@ -141,7 +141,8 @@ class Version(Case):
     def test_another_version_is_refused(self):
         root = self.new_project()
         self.pin(root, 'keal_version = "0.0.1"\n')
-        for args in (["extract", "--dry-run"], ["check", "targets"], ["fetch", "repos"]):
+        # An unknown command too: it may be the pinned keal's.
+        for args in (["extract", "--dry-run"], ["check", "targets"], ["fetch", "repos"], ["nope"]):
             with self.subTest(args[0]):
                 p = keal(*args, cwd=root)
                 self.assertEqual(p.returncode, 1)

@@ -44,15 +44,16 @@ def main() -> int:
         print(f"keal {__version__}")
         return 0
     cmd, rest = args[0], args[1:]
+
+    # A project is worked on only by the keal it pins; --help is no work. Checked first: an
+    # unknown command may be the pinned keal's.
+    root = project.find_root()
+    if root and not {"-h", "--help"} & set(rest):
+        project.check_version(root)
     if cmd not in COMMANDS:
         print(f"keal: unknown command {cmd!r}\n", file=sys.stderr)
         usage(sys.stderr)
         return 2
-
-    # A project is worked on only by the keal it pins; --help is no work.
-    root = project.find_root()
-    if root and not {"-h", "--help"} & set(rest):
-        project.check_version(root)
 
     target = COMMANDS[cmd][0]
     if target.endswith(".sh"):
