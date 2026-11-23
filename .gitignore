@@ -1,34 +1,17 @@
-# cache and other artifacts produced by Lean's Lake build tool
-.lake/
-
-# vendored upstream source, restored from repos.lock via scripts/fetch.sh repos
-/vendor/
-
 # macOS
 .DS_Store
 
-# Claude Code's per-user settings (.claude -> .agent)
-/.agent/settings.local.json
+# Claude Code's per-user settings
+/.claude/settings.local.json
 
-# Python bytecode (extract.py imports gap_report)
+# Python: bytecode, and what `pip install -e .` and a build leave
 __pycache__/
-
-# The difftests' cargo build, and the Cargo.lock scripts/ci_checks.py seeds from the source's
-/tests/difftest/target/
-/tests/difftest/Cargo.lock
+*.egg-info/
+/build/
+/dist/
 
 # ruff's cache
 .ruff_cache/
 
-# Aeneas-generated model files: extract.py syncs these four names into
-# libs/<Lib>/Model/<Target>/ (scripts/gap_report.py GENERATED), and lakefile.toml globs the
-# whole subtree, so an unignored one would be built. Regenerate with scripts/extract.py; the
-# hand-written files that sit with them (TypesExternal.lean, FunsExternal.lean) are committed.
-/libs/*/Model/*/Types.lean
-/libs/*/Model/*/Funs.lean
-/libs/*/Model/*/TypesExternal_Template.lean
-/libs/*/Model/*/FunsExternal_Template.lean
-
-# The extraction work dir: llbcs, logs, staged Lean, run.json. The gap report,
-# docs/gap-report.md, is committed: the reviewed inventory of what did not translate.
-/extractions/
+# A project's own ignores are the template's: src/keal/template/dot-gitignore. The example's
+# are its own copy of that file.

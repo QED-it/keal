@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Lint and the tests, in seconds. No toolchain: the tests stub Charon and Aeneas.
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      # pyproject.toml's floor: nothing newer slips into the code.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      # For uvx. Exact tag: astral-sh stopped publishing floating major tags after v7. Its
+      # cache holds ruff at ruff.toml's required-version, so that file keys it.
+      - uses: astral-sh/setup-uv@v10.1.0
+        with:
+          cache-dependency-glob: ruff.toml
+
+      - name: Lint
+        run: |
+          version="$(sed -n 's/^required-version = "\(.*\)".*/\1/p' ruff.toml)"
+          uvx --from "ruff$version" ruff check src tests
+
+      # Not editable: the tests then run what a wheel holds, template/ and sh/ included.
+      - name: Install keal
+        run: pip install .
+
+      - name: Tests
+        run: python -m unittest discover -v tests
+
+  # The example, end to end with the real toolchain: what the stubbed tests cannot show. The
+  # steps are those of a project's own CI (src/keal/template/dot-github/workflows/keal.yml),
+  # in one job.
+  example:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120    # cold: ~25m Charon + Aeneas, ~30m the Aeneas Lean library
+    defaults:
+      run:
+        working-directory: examples/pedersen
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install keal, from this checkout
+        working-directory: .
+        run: pipx install .
+
+      # Before the cache: the fetch refuses a vendor/<repo> that is not a checkout at its pin.
+      - name: Fetch pinned sources
+        run: keal fetch repos
+
+      # The translator binaries with their stamps, and the Aeneas library build, keyed by
+      # what builds them: `keal setup toolchain` finds the binaries current and builds nothing.
+      - name: Cache the toolchain builds
+        uses: actions/cache@v5
+        with:
+          path: |
+            examples/pedersen/vendor/charon/bin
+            examples/pedersen/vendor/aeneas/bin
+            examples/pedersen/vendor/aeneas/backends/lean/.lake
+          key: example-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/pedersen/repos.lock', 'examples/pedersen/lean-toolchain', 'examples/pedersen/lake-manifest.json', 'src/keal/sh/setup.sh') }}
+
+      # opam is not on the runner image; rustup and GNU make are.
+      - name: Build Charon and Aeneas, unless cached
+        run: |
+          sudo apt-get update && sudo apt-get install -y opam
+          opam init --bare --disable-sandboxing -y
+          keal setup toolchain
+
+      - name: Extract every target
+        run: keal extract
+
+      # The committed gap report must be what the pinned toolchain emits.
+      - name: Static checks
+        run: keal check targets extraction native-decide
+
+      - name: Set up Lean environment
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: examples/pedersen
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          check-reservoir-eligibility: false # a private repo is never eligible, and it exits 1
+
+      - name: Fetch Mathlib build cache
+        run: keal fetch mathlib
+
+      - name: Build proof package
+        run: lake build
+
+      - name: Differential tests
+        run: keal check difftest
+
+      - name: Upload extraction diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extraction-diagnostics
+          path: |
+            examples/pedersen/extractions/**
+            examples/pedersen/docs/gap-report.md
+            !examples/pedersen/extractions/**/*.llbc
+            !examples/pedersen/extractions/**/*.olean
+          retention-days: 4
+          if-no-files-found: ignore

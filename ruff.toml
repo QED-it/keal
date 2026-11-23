@@ -1,4 +1,4 @@
-# Lint config for scripts/*.py, the only Python in the repo. CI (.github/workflows/lean.yml)
+# Lint config for src/ and tests/, the only Python in the repo. CI (.github/workflows/ci.yml)
 # and local runs read this file, so the two cannot drift.
 
 target-version = "py311"       # the README's floor; the scripts use no newer syntax

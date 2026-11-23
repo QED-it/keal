@@ -1,0 +1,28 @@
+# The differential tests' Rust halves, a [[bin]] per test directory, each run by
+# `keal check difftest`. It seeds Cargo.lock (unversioned) from the source's, so the
+# crates the source uses are at its versions. A test adds, e.g.:
+#
+#   [[bin]]
+#   name = "foo"            # foo/main.rs, beside its Lean half foo/foo.lean
+#   path = "foo/main.rs"
+#
+#   [dependencies]
+#   <crate> = { path = "../../vendor/<repo>/<crate>" }
+[package]
+name = "difftest"
+edition = "2021"
+
+# The halves' shared helpers, as `difftest::...`.
+[lib]
+path = "lib.rs"
+
+[workspace]
+
+[[bin]]
+name = "curve"
+path = "curve/main.rs"
+
+[dependencies]
+curve25519-dalek = "4"
+num-bigint = "=0.4.8" # not in the sdk's Cargo.lock, so pinned here
+solana-zk-sdk = { path = "../../vendor/zk-elgamal-proof/zk-sdk" }
