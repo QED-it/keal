@@ -3,11 +3,12 @@ keal bootstrap: start a Keal project for a Rust repo, once, with one target.
 
     keal bootstrap URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
 
-Run it in an empty directory, the new project's root. Writes Keal's project template there
-(project.init) and makes it a git repo if it is in none, pins URL at REF in repos.lock (a
-missing Cargo.lock becomes a pre-patch), builds the toolchain if missing or stale, picks the
-target, names the Lean library, runs keal extract, then fills the README's placeholders. Last,
-the Lean build: the Mathlib cache, then `lake build`.
+Run it in an empty directory, the new project's root, outside any git repo: a project is a
+repo of its own. Writes Keal's project template there (project.init) and makes it a git repo,
+pins URL at REF in repos.lock (a missing Cargo.lock becomes a pre-patch), builds the toolchain
+if missing or stale, picks the target, names the Lean library, runs keal extract, fills the
+README's placeholders, then commits the project. The Lean build is the next step, `keal setup
+lean`: the Mathlib cache, then `lake build`.
 
 The target, unless --target names one (taken as given): a free, non-generic, `unsafe`-free
 `pub fn` from the crate's src/ that targets.toml's `features` compile in, simplest signature
@@ -298,19 +299,31 @@ def pin_lockfile(name: str, repo: Path, crate: Path) -> Path:
     return ws
 
 
+def git_top(here: Path) -> Path | None:
+    """The root of the git work tree `here` is in, if any."""
+    p = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=here, capture_output=True,
+                       text=True)
+    return None if p.returncode else Path(p.stdout.strip()).resolve()
+
+
 def start_project() -> None:
     """Make the working directory a Keal project, unless it is one: a rerun after a failed
-    bootstrap picks up where that one stopped."""
+    bootstrap picks up where that one stopped. The project is a git repo of its own: inside
+    another one, say the Rust repo, it would still pin the source by URL and verify that
+    commit, not the code beside it."""
     here, found = Path.cwd().resolve(), project.find_root()
     if found == here:
         return
     if found:
         sys.exit(f"inside the Keal project at {found}: a new project starts in an empty "
                  f"directory outside it")
+    top = git_top(here)
+    if top and top != here:
+        sys.exit(f"inside the git repo at {top}: a Keal project is a repo of its own, which pins "
+                 f"its source by URL and commit. Start it in an empty directory outside that repo")
     print(f"==> new Keal project in {here}")
     project.init(here)
-    inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], capture_output=True)
-    if inside.returncode:  # `keal check extraction` and the Mathlib fetch read git
+    if not top:  # `keal check extraction` and the Mathlib fetch read git
         subprocess.run(["git", "init", "-q", "-b", "main"], check=True)
         print("    git init, on main: CI runs on its pushes")
 
@@ -450,12 +463,17 @@ def main() -> int:
               "target": target, "path": path, "pin": pin[1][:12]}
     README.write_text(PLACEHOLDER.sub(lambda m: fields[m[1]], README.read_text()))
 
-    print("==> Mathlib cache, lake build (slow the first time: the Aeneas Lean library)")
-    run(*project.sh("fetch.sh", "mathlib"), stdout=None)
-    run("lake", "build", cwd=ROOT, stdout=None)
+    # The Lean build is left to `keal setup lean`: a failure there leaves a finished bootstrap,
+    # committed, that a rerun of that command picks up.
+    message = f"Bootstrap {name} at {pin[1][:12]}"
+    print(f"==> commit: {message}")
+    run("git", "add", "-A", cwd=ROOT)
+    if subprocess.run(["git", "commit", "-q", "-m", message], cwd=ROOT).returncode:
+        sys.exit("bootstrapped, but not committed: git add -A && git commit, then keal setup lean")
 
     print(f"\n==> connected {name}: model in libs/{lib}/Model/{target}/, report in "
-          f"{gap_report.REPORT}\n    next: commit")
+          f"{gap_report.REPORT}\n    next: keal setup lean, the Mathlib cache and lake build "
+          f"(slow the first time: the Aeneas Lean library)")
     return 0
 
 

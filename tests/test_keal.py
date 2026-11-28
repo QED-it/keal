@@ -172,6 +172,16 @@ class Bootstrap(Case):
         self.assertIn("inside the Keal project", p.stderr)
         self.assertFalse((sub / "targets.toml").exists())
 
+    def test_refuses_to_start_inside_another_git_repo(self):
+        # The project would pin the source by URL, not verify the code beside it.
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
+        sub = self.tmp / "verification"
+        sub.mkdir()
+        p = keal("bootstrap", "someone/aeneas", cwd=sub)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn(f"inside the git repo at {self.tmp}", p.stderr)
+        self.assertEqual(list(sub.iterdir()), [])
+
 
 class Pipeline(Case):
     def test_the_project_is_found_from_a_subdirectory(self):

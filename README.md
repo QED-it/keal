@@ -97,21 +97,23 @@ with: [Setup](src/keal/template/README.md#setup).
 ## Usage: setup for a Rust repo
 
 To formally verify the Rust code in a given repo, `keal bootstrap` starts a verification
-project for it, in an empty directory. Bootstrapping runs once, and everything else is built on
-it.
+project for it, in an empty directory outside any git repo: a project is a repo of its own,
+which pins the source by URL and commit. Bootstrapping runs once, and everything else is built
+on it.
 
 ```sh
 mkdir my-verification && cd my-verification
 keal bootstrap https://github.com/OWNER/REPO         # or OWNER/REPO; --help for the options
-git add -A && git commit -m "Bootstrap OWNER/REPO"
+keal setup lean                                     # the Mathlib cache, then lake build
 git remote add origin <project repo> && git push -u origin main
 ```
 
 `keal bootstrap` writes the project's files and makes the directory a git repo. It pins the
 source repo in `repos.lock`, builds Charon and Aeneas if missing or stale (`keal setup
 toolchain`, ~25m once), picks one target that extracts clean (or takes `--target`), names the
-Lean library after the crate (or `--lib`), extracts it, then fetches the Mathlib cache and runs
-`lake build`. `--help` says how the target is picked.
+Lean library after the crate (or `--lib`), extracts it, then commits the project. `keal setup
+lean` builds the Lean side: the Mathlib cache, then `lake build`, slow the first time as it
+compiles the Aeneas Lean library. `--help` says how the target is picked.
 
 **Next: [After bootstrap →](src/keal/template/README.md#after-bootstrap)**, or the
 [tutorial](examples/pedersen/README.md): a small, complete project read step by step, from the
@@ -126,7 +128,7 @@ installed `keal` serves every project.
 
 | Command | When |
 | --- | --- |
-| `keal bootstrap URL` | Once, in an empty directory: start a project for a Rust repo. |
+| `keal bootstrap URL` | Once, in an empty directory outside any repo: start and commit a project for a Rust repo. |
 | `keal setup [toolchain\|lean]` | Once, on a clone of a project: build Charon + Aeneas, then the Lean side. |
 | `keal extract` | After changing `targets.toml`, a patch or a pin: translate, sync `libs/`, write the gap report. |
 | `keal check [check ...]` | Before each push: the checks CI runs. |
