@@ -1,8 +1,4 @@
-"""
-The project a command works on: the nearest directory at or above the working one that holds
-targets.toml and repos.lock. The package holds no project state of its own, so one installed
-`keal` serves every project. A new project starts as a copy of template/ (init).
-"""
+"""The project a command works on, and a new project's files."""
 
 import json
 import os
@@ -13,22 +9,18 @@ from pathlib import Path
 
 from keal import __version__
 
-# Both files make a directory a Keal project.
+# The files that mark a project's root.
 MARKERS = ("targets.toml", "repos.lock")
-# The packaged shell scripts, run with bash: an installed file need not be executable.
 SH = Path(__file__).resolve().parent / "sh"
-# A new project's files. A path component `dot-x` there is `.x` in the project: packaging
-# tools skip dot-files, and a real .gitignore or .github/ would act on this repo.
+# A new project's files; a `dot-x` path component becomes `.x`.
 TEMPLATE = Path(__file__).resolve().parent / "template"
 DOT = "dot-"
-# targets.toml's pin of Keal itself, as the template spells it unset: init fills it in.
 VERSION_KEY = "keal_version"
 UNSET = f'{VERSION_KEY} = ""'
-# The toolchain this keal is written for (extract's Charon and Aeneas flags, setup.sh's opam
-# pin), as the template pins it: repos.lock's entries, lean-toolchain, and the Lean packages.
+# The toolchain pins a project shares with the template.
 TOOLCHAIN_REPOS = ("aeneas", "charon")
 LEAN_TOOLCHAIN, LAKE_MANIFEST = "lean-toolchain", "lake-manifest.json"
-# Made by init, not copied: a wheel holds no symlinks. Claude Code reads .claude/.
+# Symlinks, made by init: a wheel holds none.
 LINKS = {".claude": ".agent"}
 
 
@@ -48,8 +40,7 @@ def root() -> Path:
 
 
 def check_version(root: Path) -> None:
-    """Exit unless this keal is the one `root` pins. The gap report CI checks is a function of
-    the tool too: two versions on one project would disagree over a file both write."""
+    """Exit unless `root` pins this keal and its toolchain."""
     try:
         want = tomllib.loads((root / MARKERS[0]).read_text()).get(VERSION_KEY)
     except tomllib.TOMLDecodeError as e:
@@ -70,15 +61,13 @@ def lock_rows(lock: Path) -> dict[str, list[str]]:
 
 
 def lean_packages(manifest: Path) -> dict[str, tuple]:
-    """lake-manifest.json's packages: name -> where it comes from and at which rev."""
+    """lake-manifest.json's packages: name -> (source, rev)."""
     return {p["name"]: (p.get("url") or p.get("dir"), p.get("rev"))
             for p in json.loads(manifest.read_text())["packages"]}
 
 
 def check_toolchain(root: Path) -> None:
-    """Exit unless `root` pins the toolchain this keal is written for. A project's pins are
-    copies of the template's, made at bootstrap: bumping keal_version alone leaves it on the old
-    toolchain. On a mismatch, print what the pins should be."""
+    """Exit unless `root` pins the template's toolchain, printing the pins to set."""
     pins = lock_rows(root / MARKERS[1])
     lines = {ln.split()[0]: ln for ln in (TEMPLATE / MARKERS[1]).read_text().splitlines()
              if ln.split() and ln.split()[0] in TOOLCHAIN_REPOS}
@@ -87,7 +76,7 @@ def check_toolchain(root: Path) -> None:
     lean, mine = (TEMPLATE / LEAN_TOOLCHAIN).read_text().strip(), root / LEAN_TOOLCHAIN
     if not mine.is_file() or mine.read_text().strip() != lean:
         fixes.append(f"{LEAN_TOOLCHAIN}:\n    {lean}")
-    # The template's packages, at its revs; a project may require more of its own.
+    # A project may add packages of its own.
     want = lean_packages(TEMPLATE / LAKE_MANIFEST)
     try:
         have = lean_packages(root / LAKE_MANIFEST)
@@ -103,18 +92,17 @@ def check_toolchain(root: Path) -> None:
 
 
 def sh(script: str, *args: str) -> list[str]:
-    """The command line of a packaged shell script; it needs sh_env() in its environment."""
+    """The command line of a packaged shell script."""
     return [shutil.which("bash") or "/bin/bash", str(SH / script), *args]
 
 
 def sh_env(root: Path | None) -> dict[str, str]:
-    """What the shell scripts read: the project they work on, and the Python that runs keal
-    (`"$KEAL_PYTHON" -m keal` is this keal, on PATH or not)."""
+    """The shell scripts' environment: the project, and the Python running keal."""
     return {"KEAL_PYTHON": sys.executable} | ({"KEAL_ROOT": str(root)} if root else {})
 
 
 def template_files() -> list[tuple[Path, Path]]:
-    """Each template file with its path in a project, `dot-` components made `.` ones."""
+    """Each template file with its path in a project."""
     files = []
     for src in sorted(TEMPLATE.rglob("*")):
         rel = src.relative_to(TEMPLATE)
@@ -125,8 +113,7 @@ def template_files() -> list[tuple[Path, Path]]:
 
 
 def init(dest: Path) -> list[Path]:
-    """Write the template into `dest`, a new project's root: the files written, relative to it.
-    Exits rather than replace a file that is already there."""
+    """Write the template into `dest`, replacing nothing. Returns the files written."""
     files = template_files()
     taken = [rel for _, rel in files if (dest / rel).exists()]
     taken += [Path(link) for link in LINKS if os.path.lexists(dest / link)]

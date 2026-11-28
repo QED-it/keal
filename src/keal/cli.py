@@ -1,12 +1,8 @@
 """
-keal: formal verification of Rust in Lean 4. One entry point for the pipeline's commands.
+keal: formal verification of Rust in Lean 4.
 
     keal COMMAND [ARGS ...]
     keal COMMAND --help
-
-Run anywhere inside a Keal project: keal finds the project root above the working directory
-(keal/project.py) and works on that project, at its pins, its pin of keal included.
-`keal bootstrap` starts one.
 """
 
 import importlib
@@ -15,8 +11,7 @@ import sys
 
 from keal import __version__, project
 
-# command -> (module of this package or script under sh/, one-line summary), in the order a
-# project uses them.
+# command -> (module or sh/ script, summary)
 COMMANDS = {
     "bootstrap": ("bootstrap", "once, in an empty directory: a new project for a Rust repo"),
     "setup": ("setup.sh", "on a clone of a project: [toolchain|lean], with none both"),
@@ -45,8 +40,7 @@ def main() -> int:
         return 0
     cmd, rest = args[0], args[1:]
 
-    # A project is worked on only by the keal it pins; --help is no work. Checked first: an
-    # unknown command may be the pinned keal's.
+    # Before the command lookup: an unknown command may be the pinned keal's.
     root = project.find_root()
     if root and not {"-h", "--help"} & set(rest):
         project.check_version(root)
@@ -57,12 +51,9 @@ def main() -> int:
 
     target = COMMANDS[cmd][0]
     if target.endswith(".sh"):
-        # The script names the project it needs itself, so its --help works anywhere. An
-        # inherited KEAL_ROOT is not ours: dropped.
         env = {k: v for k, v in os.environ.items() if k != "KEAL_ROOT"}
         line = project.sh(target, *rest)
         os.execve(line[0], line, env | project.sh_env(root))
-    # argparse names the program after argv[0]: usage lines read `keal CMD`.
     sys.argv = [f"keal {cmd}", *rest]
     return importlib.import_module(f"keal.{target}").main() or 0
 

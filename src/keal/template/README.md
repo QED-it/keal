@@ -68,8 +68,7 @@ keal setup lean         # 2. Mathlib cache, extraction, lake build
 project's pins; `keal --help` lists its commands.
 
 Stage 2 needs stage 1's `vendor/aeneas` (a Lake path dependency) and binaries. It fetches only
-the Mathlib oleans the sources import, then compiles the Aeneas Lean library from source: a long
-build, paid once, as later `lake build`s reuse `.lake/`.
+the Mathlib oleans the sources import, then compiles the Aeneas Lean library from source.
 
 The project holds no copy of Keal, it pins a version of it: `keal_version` in `targets.toml`.
 `keal` at another version refuses to run here, and CI installs that one, so every run of the

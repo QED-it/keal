@@ -1,7 +1,5 @@
 """
-The `keal` command, run as a user runs it, against the installed package (`pip install -e .`,
-or CI's plain `pip install .`). No toolchain and no network: where a test extracts, Charon and
-Aeneas are stub scripts.
+Tests of the installed `keal` command, with Charon and Aeneas stubbed.
 
     python -m unittest discover tests
 """
@@ -19,7 +17,7 @@ from keal import __version__, cli, project
 COMMANDS = list(cli.COMMANDS)
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples/pedersen"
 
-# A source repo and one target, as `keal bootstrap` would leave them.
+# A source repo and one target.
 LOCK_LINE = "src https://example.invalid/src 0000000000000000000000000000000000000000\n"
 TARGET = '''repo = "src"
 crate = "."
@@ -29,7 +27,7 @@ name = "Foo"
 start_from = ["crate::foo"]
 '''
 
-# Stand-ins for the translator binaries: an llbc with no errors, a model with one axiom.
+# Stub Charon and Aeneas: a clean llbc, a model with one axiom.
 CHARON = '''#!/bin/sh
 while [ $# -gt 0 ]; do [ "$1" = --dest-file ] && dest="$2"; shift; done
 echo '{"has_errors": false}' > "$dest"
@@ -157,8 +155,6 @@ class Version(Case):
         self.assertIn("no keal_version", p.stderr)
 
     def test_another_toolchain_is_refused(self):
-        # A project keeps the toolchain bootstrap copied in: a keal written for another one
-        # names the pins to set.
         root = self.new_project()
         lock = (root / "repos.lock").read_text()
         aeneas = next(ln for ln in lock.splitlines() if ln.startswith("aeneas "))
@@ -174,8 +170,7 @@ class Version(Case):
 
 class Bootstrap(Case):
     def test_starts_a_project_then_refuses_a_nested_one(self):
-        # A toolchain repo's name stops bootstrap right after the project is written, before
-        # anything is fetched.
+        # A toolchain repo's name stops bootstrap before any fetch.
         p = keal("bootstrap", "someone/aeneas", cwd=self.tmp)
         self.assertIn("toolchain repo", p.stderr)
         self.assertEqual(project.find_root(self.tmp), self.tmp)
@@ -188,7 +183,6 @@ class Bootstrap(Case):
         self.assertFalse((sub / "targets.toml").exists())
 
     def test_refuses_to_start_inside_another_git_repo(self):
-        # The project would pin the source by URL, not verify the code beside it.
         subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
         sub = self.tmp / "verification"
         sub.mkdir()
@@ -235,7 +229,6 @@ class Pipeline(Case):
         report = (root / "docs/gap-report.md").read_text()
         self.assertIn("| `Foo` | ok | ok | 0 | 1 | 0 | clean |", report)
         self.assertIn("`ext.T` (TypesExternal_Template.lean)", report)
-        # Re-rendered from the record alone, the report is the same.
         (root / "docs/gap-report.md").unlink()
         self.ok(keal("gap-report", "extractions", cwd=root))
         self.assertEqual((root / "docs/gap-report.md").read_text(), report)

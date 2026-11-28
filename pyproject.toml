@@ -10,7 +10,6 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-# The standard library only.
 dependencies = []
 
 [project.urls]
@@ -26,5 +25,4 @@ version = { attr = "keal.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-# No dot-files in template/ (project.py DOT), so `**` reaches every file.
 keal = ["sh/*.sh", "template/**/*"]

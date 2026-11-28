@@ -1,8 +1,5 @@
-"""Write docs/gap-report.md from the extraction run in OUT_DIR: keal gap-report OUT_DIR.
-
-Every figure comes from run.json's exit codes, the files on disk or the llbc's `has_errors`;
-the tool logs are never read. extract.py imports the verdict from here.
-"""
+"""keal gap-report OUT_DIR: write docs/gap-report.md from the run in OUT_DIR. The tool logs
+are not read."""
 
 import argparse
 import contextlib
@@ -19,7 +16,7 @@ from keal import project
 
 
 class Verdict(StrEnum):
-    """Outcome of one target, as printed in the report."""
+    """A target's outcome."""
 
     CLEAN = "clean"  # Lean emitted, both tools exit 0, no sorry
     TOOL_ERRORS = "tool-errors"  # Lean emitted, no sorry, a tool reported errors
@@ -30,7 +27,7 @@ class Verdict(StrEnum):
     NOT_RUN = "not-run"  # filtered out by --only
 
 
-# No usable model came out: not synced.
+# No usable model: not synced.
 HARD_BLOCKERS = frozenset({Verdict.NO_LLBC, Verdict.NO_LEAN, Verdict.SORRY, Verdict.ABORTED})
 
 VERDICT_HELP = {
@@ -44,18 +41,16 @@ VERDICT_HELP = {
     Verdict.NOT_RUN: "filtered out by --only",
 }
 
-# Aeneas exits 1 on errors; Charon exits 0 and sets the llbc's `has_errors`. Any other
-# non-zero exit is a crash (Aeneas 2, Charon 101).
+# Any other non-zero exit is a crash. Charon flags errors in the llbc instead.
 ERROR_EXIT = 1
 
 REPORT = "docs/gap-report.md"
 POST_PATCH_DIR = "patches/post"
 
-# The project, set by bind(): its root, the Lean library (the lakefile's default target) and
-# where a run stages each target's Lean, OUT/MODEL_DIR/<Target>/, also the module path.
+# Set by bind().
 ROOT = LIB = MODEL_DIR = None
 
-# Aeneas writes these under OUT/MODEL_DIR/<Target>/; extract.py syncs them.
+# Aeneas's output, synced by extract.py.
 GENERATED = (
     "Types.lean",
     "Funs.lean",
@@ -63,18 +58,16 @@ GENERATED = (
     "FunsExternal_Template.lean",
 )
 
-RUN_FILE = "run.json"  # extract.py's handover
+RUN_FILE = "run.json"
 
 # Stripped first, so a comment cannot fake a `sorry` or axiom.
 LEAN_COMMENT = re.compile(r"/-.*?-/|--[^\n]*", re.DOTALL)
 SORRY = re.compile(r"\bsorry\b")
-# Unanchored: indented, modified or attributed axioms, and a name wrapped onto the next line.
 AXIOM = re.compile(r"(?<![\w.])axiom\s+([^\s:({\[]+)")
 
 
 def bind():
-    """Tie the module to the project around the working directory. Called by each command's
-    main(), not at import, so `--help` works outside a project."""
+    """Bind this module to the project around the working directory."""
     global ROOT, LIB, MODEL_DIR
     ROOT = project.root()
     LIB = tomllib.loads((ROOT / "lakefile.toml").read_text())["defaultTargets"][0]
@@ -106,7 +99,7 @@ def tool_cell(rc, flagged=False) -> str:
 
 
 def patch_header(p: Path, key: str) -> str:
-    """A patch's one `<key>: ...` line: `Gap:` (what it fixes) or, post-patches, `Targets:`."""
+    """A patch's `<key>: ...` line."""
     vals = re.findall(rf"^{key}: (.+)$", p.read_text(), re.MULTILINE)
     if len(vals) != 1:
         sys.exit(f"{p.relative_to(ROOT)}: expected one `{key}:` line, found {len(vals)}")
@@ -121,7 +114,7 @@ def post_patches() -> list[tuple[str, Path]]:
 
 def scan_target(out: Path, target: dict) -> dict:
     name, run = target["name"], target.get("run")
-    if not run:  # filtered out: ignore old artefacts
+    if not run:  # filtered out
         return {"verdict": Verdict.NOT_RUN, "charon": "not run", "aeneas": "not run",
                 "lean_files": [], "n_sorry": 0, "axioms": [], "crashed": [], "patched": [],
                 "logs": []}
@@ -139,8 +132,7 @@ def scan_target(out: Path, target: dict) -> dict:
     crashed = [f"{t} {describe_rc(rc)}" for t, rc in rcs.items() if rc not in (None, 0, ERROR_EXIT)]
     errored = [t for t, rc in rcs.items() if rc == ERROR_EXIT]
 
-    # None (unreadable, or the field gone after a Charon upgrade) counts as flagged: fails
-    # closed. Broad catch: one bad llbc (a RecursionError, say) must not crash the report.
+    # Unreadable counts as flagged.
     llbc_errors = None
     if llbc.exists():
         with contextlib.suppress(Exception):
@@ -151,7 +143,7 @@ def scan_target(out: Path, target: dict) -> dict:
         verdict = Verdict.NO_LLBC
     elif not lean:
         verdict = Verdict.NO_LEAN
-    elif crashed:  # ahead of the Lean: a truncated model can look complete
+    elif crashed:  # a truncated model can look complete
         verdict = Verdict.ABORTED
     elif n_sorry:
         verdict = Verdict.SORRY
@@ -160,7 +152,6 @@ def scan_target(out: Path, target: dict) -> dict:
     else:
         verdict = Verdict.CLEAN
 
-    # Without an llbc, any Aeneas log is an earlier run's.
     logs = [out / f"charon-{name}.log"] + ([out / f"aeneas-{name}.log"] if llbc.exists() else [])
 
     return {
@@ -177,7 +168,7 @@ def scan_target(out: Path, target: dict) -> dict:
 
 
 def format_target(rec: dict) -> str:
-    """One console line; extract.py appends any non-zero exit codes."""
+    """One console line."""
     v = rec["verdict"]
     if v in HARD_BLOCKERS:
         extra = f" ({rec['n_sorry']} sorry)" if rec["n_sorry"] else ""
@@ -186,7 +177,7 @@ def format_target(rec: dict) -> str:
 
 
 def main(out_dir=None) -> int:
-    if out_dir is None:  # run as a command; extract.py passes its own
+    if out_dir is None:
         ap = argparse.ArgumentParser(
             description=f"Re-render {REPORT} from a finished extraction run: its {RUN_FILE}, "
             "llbcs and generated Lean. The tool logs are not read.")
@@ -201,7 +192,7 @@ def main(out_dir=None) -> int:
 
     run = json.loads((out / RUN_FILE).read_text())
     targets = run["targets"]
-    recs = {t["name"]: scan_target(out, t) for t in targets}  # targets.toml order
+    recs = {t["name"]: scan_target(out, t) for t in targets}
 
     L = []
     w = L.append
@@ -271,7 +262,7 @@ def main(out_dir=None) -> int:
         w(f"`all` = every target with Lean: {names(with_lean)}.")
         w("")
     for (a, f), ns in sorted(users.items()):
-        rest = with_lean - ns  # the shorter side is printed
+        rest = with_lean - ns
         by = names(ns) if len(rest) >= len(ns) else "all" + (f" but {names(rest)}" if rest else "")
         w(f"- `{a}` ({f}) - needed by {by}")
     if users:
@@ -305,7 +296,7 @@ def main(out_dir=None) -> int:
             by_patch[(r["patch"], r["gap"])].append(f"`{t['name']}`")
     for (patch, gap), ns in by_patch.items():
         w(f"- post {', '.join(ns)}: `{patch}` patches `{gap}`")
-    # extract.py applies a post-patch only when its target runs: report the rest.
+    # Post-patches whose target did not run.
     applied = {(t["name"], r["patch"]) for t in targets for r in t.get("post", [])}
     inert = [(t, p) for t, p in post_patches() if (t, p.name) not in applied]
     for t, p in inert:

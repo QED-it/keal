@@ -37,7 +37,7 @@ heading. Names and order as for pre
 P=patches/post/<name>.patch
 diff -u -L a/Funs.lean -L b/Funs.lean \
   extractions/.control/$T/Funs.lean extractions/$L/Model/$T/Funs.lean >> $P
-keal extract --dry-run   # seconds, no toolchain: also post `Targets:`
+keal extract --dry-run   # no toolchain: also post `Targets:`
 keal extract --only $T
 ```
 

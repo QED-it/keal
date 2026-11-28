@@ -112,10 +112,10 @@ git remote add origin <project repo> && git push -u origin main
 
 `keal bootstrap` writes the project's files and makes the directory a git repo. It pins the
 source repo in `repos.lock`, builds Charon and Aeneas if missing or stale (`keal setup
-toolchain`, ~25m once), picks one target that extracts clean (or takes `--target`), names the
+toolchain`), picks one target that extracts clean (or takes `--target`), names the
 Lean library after the crate (or `--lib`), extracts it, then commits the project. `keal setup
-lean` builds the Lean side: the Mathlib cache, then `lake build`, slow the first time as it
-compiles the Aeneas Lean library. `--help` says how the target is picked.
+lean` builds the Lean side: the Mathlib cache, then `lake build`. `--help` says how the
+target is picked.
 
 **Next: [After bootstrap →](src/keal/template/README.md#after-bootstrap)**, or the
 [tutorial](examples/pedersen/README.md): a small, complete project read step by step, from the
@@ -145,7 +145,7 @@ project template `src/keal/template/`. Install the checkout itself, so `keal` ru
 ```sh
 git clone git@github.com:QED-it/keal.git && cd keal
 pip install -e .                                    # or: pipx install -e .
-python -m unittest discover tests                   # seconds, no toolchain
+python -m unittest discover tests
 uvx --from 'ruff==0.16.7' ruff check src tests      # the lint CI runs
 ```
 

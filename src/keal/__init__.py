@@ -1,4 +1,3 @@
-"""Keal: formal verification of Rust in Lean 4. Charon and Aeneas orchestrated, in a project
-structure that keeps the model, its gaps and the proofs on the record."""
+"""Keal: formal verification of Rust in Lean 4."""
 
 __version__ = "0.1.0"

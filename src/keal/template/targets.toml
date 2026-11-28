@@ -1,44 +1,26 @@
-# What `keal extract` translates. repos.lock pins which repos and commits; this file pins which
-# crates and items inside them are translated, and what stays out. Anything a target does not
-# reach from its `start_from`, or keeps opaque, is not translated: it becomes a named hole in
-# the target's *External_Template.lean, the trusted surface. `keal bootstrap` sets the repo and
-# writes the first target; the rest are added by hand. `keal extract --dry-run` validates this
-# file in seconds, with no toolchain.
+# What `keal extract` translates. `keal extract --dry-run` validates this file.
 #
 # TOP LEVEL
-#   keal_version  the Keal this project is built with: `keal` at another version refuses to
-#                 run, so a laptop and CI render the same gap report. `keal bootstrap` sets it;
-#                 to upgrade, install the new keal, set it here, re-run `keal extract`.
-#   features      list of cargo features, beside the default ones, for every target
-#   [defaults]    any per-target key below; a target that leaves a key out takes it from here
-#   [[target]]    one per extraction unit: one Charon + Aeneas run each
+#   keal_version  the keal version this project uses
+#   features      cargo features, beside the defaults, for every target
+#   [defaults]    keys every target takes unless it sets them
+#   [[target]]    one Charon + Aeneas run
 #
-# PER TARGET (and in [defaults])
-#   name          required. Unique id: <name>.llbc, charon-<name>.log, aeneas-<name>.log, the
-#                 report row. Also a Lean module component, <Lib>.Model.<name>, so CamelCase:
-#                 [A-Z][A-Za-z0-9]*. The model goes to libs/<Lib>/Model/<name>/, derived
-#                 from it.
-#   repo          required. A repo in repos.lock (an unpinned one is an error).
-#   crate         required. The crate's directory in the repo.
-#   start_from    list. Charon --start-from: exactly the items translated, and what they reach.
-#   opaque        list. Charon --opaque: reached, but declared, not translated (a named hole).
-#   exclude       list. Charon --exclude: dropped entirely.
-#   include       list. Charon --include: transparent again under a wider opaque pattern
-#                 (the most specific pattern wins).
+# PER TARGET
+#   name          required. [A-Z][A-Za-z0-9]*: the model is libs/<Lib>/Model/<name>/
+#   repo          required. A repo in repos.lock
+#   crate         required. The crate's directory in the repo
+#   start_from    Charon --start-from: the items to translate
+#   opaque        Charon --opaque: declared, not translated
+#   exclude       Charon --exclude: dropped
+#   include       Charon --include: translated, under a wider opaque pattern
 #   opaque_extra, exclude_extra, include_extra
-#                 list. Appended to whichever opaque / exclude / include applies: add to the
-#                 defaults without restating them.
-#   proves        list of { theorem = "...", item = "..." }: the theorems this target's model
-#                 serves and the source item each is about, for the report's theorem coverage.
+#                 appended to the list that applies
+#   proves        [{ theorem = "...", item = "..." }], for the report's theorem coverage
 #
-# SEMANTICS
-#   - A key a target sets replaces the [defaults] one, lists included: `opaque = []` clears the
-#     default list. To add to it, use the *_extra key.
-#   - Any other key, at any level, is an error: a typo is never ignored quietly.
-#   - Patterns are Charon's: a path (`crate::module::item`, `core::option::Option`), `_` for
-#     everything under a path (`curve25519_dalek::_`), or a trait impl in braces
-#     (`{serde_core::ser::Serialize<_>}`).
-#   - What ran, with these lists resolved into exact Charon flags, is in extractions/run.json.
+# A list a target sets replaces the [defaults] one; use *_extra to add to it. Unknown keys are
+# errors. Patterns are Charon's: `crate::module::item`, `curve25519_dalek::_`, or a trait impl
+# in braces, `{serde_core::ser::Serialize<_>}`.
 #
 # EXAMPLE
 #   [[target]]
@@ -47,17 +29,14 @@
 #   opaque_extra = ["curve25519_dalek::_"]
 #   proves = [{ theorem = "binding", item = "PedersenCommitment" }]
 
-# The Keal version every run of this project uses; `keal bootstrap` fills it in.
 keal_version = ""
 
-# Cargo features the crate is built with, beside its default ones: one set, for every target.
-# Empty, the defaults only; name a feature (e.g. ["zsa-issuance"]) to translate items behind it.
+# e.g. ["zsa-issuance"]
 features = []
 
 [defaults]
-# The standard library stays opaque, so only the source's own code is translated. Add the
-# source's dependency crates here (`<crate>::_`) to keep them out too.
+# Add the source's dependencies here as `<crate>::_`.
 opaque = ["core::_", "alloc::_", "std::_"]
-# ADTs the code constructs or matches on (`?` reads ControlFlow); else Aeneas aborts or drops.
+# Types the code builds or matches on: Aeneas fails without them.
 include = ["core::option::Option", "core::result::Result", "core::ops::range::_",
            "core::marker::PhantomData", "core::ops::control_flow::ControlFlow"]

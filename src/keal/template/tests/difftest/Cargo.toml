@@ -1,6 +1,4 @@
-# The differential tests' Rust halves, a [[bin]] per test directory, each run by
-# `keal check difftest`. It seeds Cargo.lock (unversioned) from the source's, so the
-# crates the source uses are at its versions. A test adds, e.g.:
+# The difftests' Rust halves, a [[bin]] per test. A test adds, e.g.:
 #
 #   [[bin]]
 #   name = "foo"            # foo/main.rs, beside its Lean half foo/foo.lean
@@ -12,7 +10,7 @@
 name = "difftest"
 edition = "2021"
 
-# The halves' shared helpers, as `difftest::...`.
+# Shared helpers, as `difftest::...`
 [lib]
 path = "lib.rs"
 

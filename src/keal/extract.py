@@ -1,33 +1,8 @@
 """
-keal extract: Run the source under verification through Charon + Aeneas, sync the
-model into libs/, and regenerate the translation-gap inventory.
+keal extract: run Charon and Aeneas on each target, sync the models into libs/, write the gap
+report.
 
     keal extract [OUT_DIR] [options]
-
-PIPELINE
---------
-  repos.lock                        vendor/ must be at its pins (fetch.sh repos:
-          |                         patches/pre/ re-applied, nothing re-fetched)
-          v
-  targets.toml                      the source of truth for WHAT is translated
-          |
-          v
-  Charon (rustc driver)  ->  OUT/<target>.llbc       low-level borrow calculus
-          |
-          v
-  Aeneas -backend lean   ->  OUT/<Lib>/Model/<target>/
-          |                                          pure functional model; its
-          |                                          *External_Template.lean are the
-          |                                          trusted surface
-          v
-  patches/post/*.patch                               applied with `git apply` per
-          |                                          `Targets:`, sorted; one that fails
-          |                                          aborts the run
-          v
-  libs/<Lib>/Model/<target>/                         a usable model, copied in
-          |
-          v
-  gap_report.py          ->  docs/gap-report.md      the committed inventory
 """
 
 import argparse
@@ -44,30 +19,25 @@ from pathlib import Path
 
 from keal import __version__, gap_report, project
 
-# The project and its translator binaries, set by bind().
+# Set by bind().
 ROOT = CHARON = AENEAS = None
 
-# What is translated: one Charon + Aeneas run per [[target]].
 TARGETS_FILE = "targets.toml"
 
-# A target's generated Lean: LIB_DIR/MODEL_DIR/<Target>/ in the repo, OUT/MODEL_DIR/<Target>/
-# in a run. MODEL_DIR is also the module path: <Lib>.Model.<Target>.<Stem>.
+# A target's model: libs/<Lib>/Model/<Target>/, module <Lib>.Model.<Target>.
 LIB_DIR = "libs"
-MODEL_DIR = None  # gap_report's, set by bind()
+MODEL_DIR = None  # set by bind()
 
 # Target names become Lean module components.
 MODULE_NAME = re.compile(r"[A-Z][A-Za-z0-9]*")
 
-# Charon's pattern flags, each with an `_extra` list appended to it.
+# Charon's pattern flags; each also takes an `_extra` list.
 CHARON_FLAGS = ("opaque", "exclude", "include")
-# What a [[target]] or [defaults] may set; any other key, e.g. a typo, is an error.
+# The keys a [[target]] or [defaults] may set.
 TARGET_KEYS = {"name", "repo", "crate", "start_from", "proves",
                *CHARON_FLAGS, *(f + "_extra" for f in CHARON_FLAGS)}
 
-# Pre-extraction patches: PRE_PATCH_DIR/<repo>/*.patch, applied to the checkout by
-# fetch.sh repos. Post-extraction: POST_PATCH_DIR/*.patch, applied to the generated Lean of
-# its `Targets:` before it is scanned and synced. Each names what it fixes on a `Gap:` line -
-# for a post-patch, the function as Aeneas prints it.
+# Pre-patches apply to vendor/<repo>/, post-patches to the generated Lean.
 PRE_PATCH_DIR = "patches/pre"
 POST_PATCH_DIR = gap_report.POST_PATCH_DIR
 
@@ -82,22 +52,18 @@ def bind():
 
 # --- environment ----------------------------------------------------------
 
-# What cargo and rustc also read from the environment: no file pins it, so run.json records it.
+# Rust build variables read from the environment, recorded in run.json.
 RUST_ENV = re.compile(r"RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_(RUSTFLAGS|TARGET)"
                       r"|CARGO_TARGET_\w+_RUSTFLAGS|RUSTC|RUSTC_(WORKSPACE_)?WRAPPER")
 
 
 def build_env() -> dict:
-    """The tools' environment, and the packaged shell scripts'. No opam: the built Aeneas links
-    its libraries by absolute path."""
+    """The environment of the tools and the shell scripts."""
     env = os.environ | project.sh_env(ROOT)
-    # A fresh `-C metadata` per target: incremental data is never reused, only piled up.
     env["CARGO_INCREMENTAL"] = "0"
-    # Shims first, as in setup.sh: Charon shells out to a bare `cargo`, and a
-    # Homebrew one is stable and ignores the RUSTUP_TOOLCHAIN Charon set. elan's for `lake`.
+    # rustup's cargo first: Charon calls a bare `cargo`.
     shims = [str(Path.home() / d) for d in (".cargo/bin", ".elan/bin")]
     env["PATH"] = os.pathsep.join([*shims, env.get("PATH", "")])
-    # OCaml exception backtraces; the last setting wins.
     env["OCAMLRUNPARAM"] = ",".join(filter(None, [env.get("OCAMLRUNPARAM"), "b=1"]))
     return env
 
@@ -106,22 +72,21 @@ def build_env() -> dict:
 
 
 def lock_names() -> set:
-    """Repo names pinned in repos.lock (`name url sha` lines, `#` comments)."""
+    """The repo names in repos.lock."""
     lines = (ROOT / "repos.lock").read_text().splitlines()
     return {ln.split()[0] for ln in lines if ln.strip() and not ln.startswith("#")}
 
 
 def check_keys(where: str, table: dict, allowed: set):
-    """Nothing reads an unknown key: a typo would be ignored quietly."""
+    """Exit on an unknown key."""
     if unknown := set(table) - allowed:
         sys.exit(f"{where}: unknown key(s) {', '.join(sorted(unknown))}")
 
 
 def parse_targets() -> dict:
-    """targets.toml -> the run.json skeleton: its validated targets."""
+    """The validated targets: run.json's skeleton."""
     data = tomllib.loads((ROOT / TARGETS_FILE).read_text())
     check_keys(TARGETS_FILE, data, {project.VERSION_KEY, "features", "defaults", "target"})
-    # One feature set for every target: names cargo joins with commas, so none in a name.
     features = data.get("features", [])
     if not isinstance(features, list) or not all(
             isinstance(f, str) and re.fullmatch(r"[^\s,]+", f) for f in features):
@@ -133,7 +98,6 @@ def parse_targets() -> dict:
     pinned = lock_names()
 
     for i, t in enumerate(data.get("target", []), 1):
-        # A key the target does not set comes from [defaults].
         t = defaults | t
         where = f"{TARGETS_FILE} [{t.get('name', f'target {i}')}]"
         check_keys(where, t, TARGET_KEYS)
@@ -147,17 +111,15 @@ def parse_targets() -> dict:
         if name in seen:
             sys.exit(f"{TARGETS_FILE}: duplicate target name {name!r}")
         seen.add(name)
-        # Extraction reads vendor/<repo>/, so an unpinned one is unpinned source.
         if t["repo"] not in pinned:
             sys.exit(f"{where}: repo {t['repo']!r} is not in repos.lock")
         for pr in t.setdefault("proves", []):
-            # The report reads them after the whole run: checked here instead.
             if not isinstance(pr, dict) or set(pr) != {"theorem", "item"}:
                 sys.exit(f"{where}: a `proves` entry is {{ theorem = ..., item = ... }}")
 
         args = []
         for p in t.get("start_from", []):
-            # Charon comma-splits this flag's value itself.
+            # Charon splits this flag on commas.
             if "," in p:
                 sys.exit(f"{where}: {p!r} must not contain ','")
             args += ["--start-from", p]
@@ -165,11 +127,9 @@ def parse_targets() -> dict:
             for p in t.get(key, []) + t.get(key + "_extra", []):
                 args += ["--" + key, p]
 
-        # `dest` is derived, not declared, so it and the module path cannot disagree.
         targets.append(t | {"dest": f"{LIB_DIR}/{MODEL_DIR}/{name}", "args": args, "cargo": cargo})
 
     check_patch_dirs(seen, pinned)
-    # cli.py checked the pin: the version here is both the project's and the running one.
     return {"keal": __version__, "features": features, "targets": targets}
 
 
@@ -186,7 +146,7 @@ def pre_patch_rows() -> list[dict]:
 
 
 def check_patch_dirs(names: set, pinned: set):
-    """A misfiled patch would never apply, and never complain. Runs under --dry-run."""
+    """Exit on a patch outside patches/pre/<repo>/ and patches/post/, or for no target."""
     dirs = {POST_PATCH_DIR} | {f"{PRE_PATCH_DIR}/{r}" for r in pinned}
     for p in (ROOT / "patches").rglob("*.patch"):
         if p.parent.relative_to(ROOT).as_posix() not in dirs:
@@ -199,19 +159,11 @@ def check_patch_dirs(names: set, pinned: set):
 
 
 def apply_post_patches(name: str, dest: Path) -> list[dict]:
-    """Apply one target's patches, in sorted order, to the generated Lean in `dest`.
-    Returns {patch, gap} per patch applied.
-
-    One that does not apply is our own breakage, not a translation gap: the run stops
-    rather than scan or sync an unpatched model. No Lean: nothing to patch.
-    """
+    """Apply the target's post-patches to the Lean in `dest`, in order; exit if one fails."""
     applied = []
     if not any(dest.glob("*.lean")):
         return applied
-    # `git apply`, not patch(1): one behavior on every platform (GNU and macOS patch
-    # disagree over hunk context), all-or-nothing, and no .orig/.rej. Inside a work tree
-    # it drops paths outside the cwd - silently, exit 0 - and OUT is in one
-    # (`extractions/`), so the ceiling keeps git from finding it.
+    # Inside a work tree, git apply silently skips paths outside it: keep it out of ours.
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(dest.parent)}
     for p in (p for t, p in gap_report.post_patches() if t == name):
         r = subprocess.run(
@@ -230,20 +182,18 @@ def apply_post_patches(name: str, dest: Path) -> list[dict]:
 
 # --- running the tools ----------------------------------------------------
 
-# Charon needs more than the default 8MB stack. Set through a shell: CPython's
-# setrlimit cannot raise RLIMIT_STACK on macOS, the `ulimit` builtin can.
-STACK_KB = 65520  # macOS's hard cap; Linux's is unlimited
+# Charon's stack, raised with `ulimit`: macOS refuses setrlimit.
+STACK_KB = 65520  # macOS's hard cap
 
 
 def run_tool(cmd, log: Path, env: dict, cwd: Path | None = None) -> int:
-    """Run one tool, its command on the log's first line; a negative code = killed by signal."""
+    """Run a tool, its command line first in the log. Negative: killed by a signal."""
     shell = ["/bin/sh", "-c", f'ulimit -s {STACK_KB} 2>/dev/null; exec "$@"', "sh"]
     try:
         with log.open("wb") as fh:
             where = f"cd {shlex.quote(str(cwd))} && " if cwd else ""
             fh.write(f"$ {where}{shlex.join(cmd)}\n".encode())
-            fh.flush()  # ahead of the tool's own output
-            # stdin from /dev/null: cargo otherwise eats the driver's input.
+            fh.flush()
             p = subprocess.run(
                 shell + cmd,
                 cwd=cwd,
@@ -255,25 +205,20 @@ def run_tool(cmd, log: Path, env: dict, cwd: Path | None = None) -> int:
             )
         rc = p.returncode
     except OSError as e:
-        # Only a missing cwd (vendor/<repo>/<crate>) raises: the shell turns a bad binary into
-        # exit 126 or 127. One target fails, not the run.
+        # A missing crate directory fails the target, not the run.
         log.write_text(f"keal extract: could not run {cmd[0]}: {e}\n")
         rc = 127
     return rc
 
 
 def extract_one(t, out, aeneas, env):
-    """Extract one target into OUT; `aeneas` is the command with any --aeneas-args.
-    Returns (the target's run.json `run`, console note)."""
+    """Extract one target into `out`: (its run.json `run`, a console note)."""
     name = t["name"]
     llbc, dest = out / f"{name}.llbc", out / MODEL_DIR / name
-    # Clear both: a stale Lean dir from a previous run would look like success.
+    # A stale model would look like success.
     llbc.unlink(missing_ok=True)
     shutil.rmtree(dest, ignore_errors=True)
 
-    # `-- --locked`: the crate graph must resolve exactly as the committed Cargo.lock; it lists
-    # every optional dependency, so `--features` resolves within it.
-    # `--sysroot=default`: skip Charon's full-MIR sysroot; std is opaque for every target.
     crc = run_tool(
         [str(CHARON), "cargo", "--preset=aeneas", "--sysroot=default"]
         + t["args"]
@@ -285,8 +230,6 @@ def extract_one(t, out, aeneas, env):
 
     arc = None
     if llbc.exists():
-        # -split-files also emits *External_Template.lean: the trusted surface.
-        # -subdir: written to `dest`, importing each other by the module path under libs/.
         aeneas_cmd = [
             *aeneas,
             "-backend", "lean",
@@ -306,25 +249,20 @@ def extract_one(t, out, aeneas, env):
     return {"charon_rc": crc, "aeneas_rc": arc}, note
 
 
-# Aeneas silences its own list of linters; `nameCheck` also fires on generated names, e.g.
-# the `__N` defs of serde's anonymous consts.
+# Generated names, such as serde's `__N`, fail nameCheck.
 LINTER_OFF = "set_option linter.style.longLine false\n"
 EXTRA_LINTER_OFF = "set_option linter.style.nameCheck false\n"
 
 
 def sync_dest(staging: Path, dest: Path):
-    """Copy the generated files into libs/, leaving hand-written ones alone.
-
-    NOTE: this edits generated code. `Types.lean` and `Funs.lean` get `EXTRA_LINTER_OFF`
-    after Aeneas's own linter options.
-    """
+    """Copy the generated files into libs/, turning off nameCheck in Types.lean and
+    Funs.lean. Hand-written files are left alone."""
     copied = [n for n in gap_report.GENERATED if (staging / n).exists()]
     dest.mkdir(parents=True, exist_ok=True)
     for n in copied:
         txt = (staging / n).read_text()
         if n in ("Types.lean", "Funs.lean"):
             if LINTER_OFF not in txt:
-                # Fails loudly if Aeneas stops emitting the `longLine` option.
                 sys.exit(f"{staging / n}: no `{LINTER_OFF.strip()}` to follow")
             txt = txt.replace(LINTER_OFF, LINTER_OFF + EXTRA_LINTER_OFF, 1)
         (dest / n).write_text(txt)
@@ -332,7 +270,7 @@ def sync_dest(staging: Path, dest: Path):
 
 
 def remove_generated(dest: Path):
-    """Delete the generated files a previous sync left in dest; hand-written ones stay."""
+    """Delete the generated files in `dest`."""
     removed = [n for n in gap_report.GENERATED if (dest / n).exists()]
     for n in removed:
         os.remove(dest / n)
@@ -357,17 +295,15 @@ def extract_targets(run: dict, out: Path, only: set, aeneas: list, env: dict):
         if t["post"]:
             note += "  post: " + ", ".join(r["patch"] for r in t["post"])
 
-        # Count this target now, so the run reports as it goes.
         rec = gap_report.scan_target(out, t)
         print(f"    {gap_report.format_target(rec)}{note}")
 
-        # Replace the target's model in libs/ with this run's; a failed extraction leaves none.
+        # A failed extraction leaves no model.
         removed = remove_generated(ROOT / dest)
         if rec["verdict"] not in gap_report.HARD_BLOCKERS:
             print(f"    synced to {dest}: {', '.join(sync_dest(staging, ROOT / dest))}")
         else:
             if removed:
-                # The fills stay and import the model: `lake build` fails with a bad import.
                 print(f"    removed old model from {dest}: {', '.join(removed)}")
             print(f"    not synced to {dest}: {rec['verdict']}")
 
@@ -389,9 +325,8 @@ def main() -> int:
     ap.add_argument(
         "--local",
         action="store_true",
-        help="extract vendor/ as it is, local edits included: skip fetch.sh repos (no pin "
-        "check, no reset, patches/pre/ not re-applied), e.g. to try a pre-patch before "
-        "writing it; the report is marked not for commit",
+        help="extract vendor/ as it is, without resetting it to its pins; the report is "
+        "marked not for commit",
     )
     ap.add_argument(
         "--no-report",
@@ -401,14 +336,13 @@ def main() -> int:
     ap.add_argument(
         "--dry-run",
         action="store_true",
-        help=f"validate {TARGETS_FILE} and the patch layout, then stop (no toolchain needed)",
+        help=f"validate {TARGETS_FILE} and the patch layout, then stop",
     )
     ap.add_argument(
         "--aeneas-args",
         default="",
         metavar="ARGS",
-        help="extra Aeneas flags, for debugging, e.g. --aeneas-args='-sequential -log "
-        "Translate,Interp' (-sequential: an ordered log, but it stops at the first crash)",
+        help="extra Aeneas flags, e.g. --aeneas-args='-sequential -log Translate'",
     )
     args = ap.parse_args()
     bind()
@@ -420,7 +354,6 @@ def main() -> int:
         ap.error("--only: no such target(s): " + ", ".join(sorted(unknown)))
 
     print(f"==> {TARGETS_FILE}")
-    # In the job log too: Charon's command line, with --features, is only in its log file.
     print(f"    cargo features: {', '.join(['default', *run['features']])}")
     for t in run["targets"]:
         mark = "" if not only or t["name"] in only else "  (filtered out)"
@@ -431,7 +364,7 @@ def main() -> int:
         print(f"==> dry run: {TARGETS_FILE} valid")
         return 0
 
-    # Re-applies patches/pre/; a checkout off its pin stops the run.
+    # Reset vendor/ to its pins and patches/pre/.
     fetch = project.sh("fetch.sh", "repos")
     if not args.local and subprocess.run(fetch, env=build_env(), check=False).returncode:
         return 1
@@ -443,13 +376,11 @@ def main() -> int:
 
     out = Path(args.out_dir or ROOT / "extractions").resolve()
     out.mkdir(parents=True, exist_ok=True)
-    # Written once, at the end: a run that dies midway leaves none to report from.
+    # Written at the end: a crashed run leaves none.
     run_file = out / gap_report.RUN_FILE
     run_file.unlink(missing_ok=True)
-    # fetch.sh repos applied them; --local skipped it, so nothing says they are in vendor/.
     run["pre"] = [] if args.local else pre_patch_rows()
-    # Only a complete run on the pinned source gives the report to commit: --local may have
-    # extracted vendor/ edits that no patch carries yet. CI's full run checks the committed one.
+    # Only a full run on the pinned source gives a report to commit.
     filtered = len(run["targets"]) - len(only) if only else 0
     if args.local:
         run["not_for_commit"] = "--local run"
@@ -459,7 +390,7 @@ def main() -> int:
         run["not_for_commit"] = "" if run["targets"] else "nothing ran"
 
     env = build_env()
-    # Not pinned: Charon compiles the crate for this machine, with these variables.
+    # Not pinned, so recorded.
     run["host"] = f"{platform.system()} {platform.machine()}"
     run["env"] = {k: v for k, v in sorted(env.items()) if RUST_ENV.fullmatch(k)}
     if run["env"]:

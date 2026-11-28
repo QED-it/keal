@@ -40,7 +40,7 @@ mkdir -p extractions/.control/$(dirname $F) && cp $R/$F extractions/.control/$F
 # edit $R/$F, write the heading to $P, then append the diff
 P=patches/pre/<repo>/<name>.patch
 diff -u -L a/$F -L b/$F extractions/.control/$F $R/$F >> $P
-keal extract --dry-run         # seconds, no toolchain: layout, `Gap:` lines
+keal extract --dry-run         # no toolchain: layout, `Gap:` lines
 keal extract --only <Target>   # keal fetch repos applies the patch
 ```
 

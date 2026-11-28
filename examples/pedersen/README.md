@@ -32,7 +32,7 @@ project's: `rustup`, `elan`, `opam` 2.5+, GNU `make` 4+
 
 ```sh
 git clone git@github.com:QED-it/keal.git && cd keal/examples/pedersen
-keal setup      # Charon + Aeneas (~25m once), extraction, lake build
+keal setup      # Charon + Aeneas, extraction, lake build
 keal check      # what CI runs: extraction current, native_decide ban, difftests
 ```
 
@@ -65,7 +65,7 @@ agent skills. This directory leaves them out: it lives in Keal's repo, whose CI 
 `PedersenSlice`, starts Charon from the two types, not their module: a module start would also
 reach the `H` generator (a `LazyLock` closure Aeneas rejects) and the serde derives. The curve
 and runtime crates (`curve25519_dalek`, `merlin`, ...) are opaque, so the cut lands at a clean
-type seam. `keal extract --dry-run` validates the file in seconds.
+type seam. `keal extract --dry-run` validates the file.
 
 **3. Extract.** `keal extract` runs Charon, then Aeneas, and writes the model. Both types are
 aliases of dalek types:

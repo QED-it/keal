@@ -1,11 +1,7 @@
 """
-keal check: the repo-wide checks CI runs (.github/workflows/keal.yml), so a local run
-fails where CI would. Run after an extraction (keal setup or keal extract).
+keal check: the checks CI runs. Run after an extraction.
 
     keal check [check ...]
-
-With names, only those checks (CI runs each where it belongs, so the cheap ones fail fast); with
-none, all of them. Stops at the first failing check, with exit 1.
 """
 
 import argparse
@@ -17,7 +13,7 @@ import tomllib
 
 from keal import gap_report
 
-ROOT = None  # the project, set by main()
+ROOT = None  # set by main()
 DIFFTEST = "tests/difftest"
 
 
@@ -40,7 +36,7 @@ def targets() -> bool:
 
 
 def extraction() -> bool:
-    """libs/ and the gap report are as committed: the last extraction changed or added nothing."""
+    """libs/ and the gap report are as committed."""
     changed = output("git", "status", "--porcelain", "--", "libs", gap_report.REPORT)
     for ln in changed:
         print(ln)
@@ -61,27 +57,25 @@ def native_decide() -> bool:
     return not hits
 
 
-# A test's rewrite of its Rust output into the Lean's, where they differ, as
-# {name: fn(lines) -> lines}; others compare as is.
+# Per test, a rewrite of the Rust output before the comparison.
 REWRITES = {}
 
 
 def difftest() -> bool:
-    """Each test runs its Lean half, <name>/<name>.lean, and its Rust half, <name>/main.rs, on
-    the same inputs; their outputs must match. Needs vendor/."""
-    # Every directory with a Rust half is a test; Cargo.toml needs a [[bin]] for it.
+    """Each test's Lean half, <name>/<name>.lean, and Rust half, <name>/main.rs, print the
+    same lines."""
     names = sorted(p.parent.name for p in (ROOT / DIFFTEST).glob("*/main.rs"))
     if not names:
         print(f"no tests under {DIFFTEST}")
         return True
-    # Seeded from the source's, cargo keeps its versions and adds only the test-only crates.
+    # Seed from the source's Cargo.lock.
     repo = tomllib.loads((ROOT / "targets.toml").read_text())["defaults"]["repo"]
     shutil.copyfile(ROOT / "vendor" / repo / "Cargo.lock", ROOT / DIFFTEST / "Cargo.lock")
     passed = True
     for name in names:
         rewrite = REWRITES.get(name, lambda lines: lines)
         lean_path, rust_path = f"{DIFFTEST}/{name}/{name}.lean", f"{DIFFTEST}/{name}/main.rs"
-        lean = output("lake", "lean", lean_path)  # builds its imports first, if stale
+        lean = output("lake", "lean", lean_path)
         rust = rewrite(output("cargo", "run", "-q", "--manifest-path", f"{DIFFTEST}/Cargo.toml",
                               "--bin", name))
         diff = "\n".join(difflib.unified_diff(lean, rust, lean_path, rust_path, lineterm=""))
@@ -90,7 +84,7 @@ def difftest() -> bool:
     return passed
 
 
-# In run order: the slow difftest last.
+# In run order.
 CHECKS = {
     "targets": targets,
     "extraction": extraction,
@@ -100,16 +94,14 @@ CHECKS = {
 
 
 def main() -> int:
-    sys.stdout.reconfigure(line_buffering=True)  # in order with the tools' output when piped (CI)
+    sys.stdout.reconfigure(line_buffering=True)
     width = max(map(len, CHECKS))
     ap = argparse.ArgumentParser(
-        description="Run the repo-wide checks CI runs: the named ones, or with no name all of "
-        "them, in the order below. Stops at the first failing check, with exit 1.",
+        description="Run the checks CI runs, or the named ones. Stops at the first failure.",
         epilog="checks:\n" + "\n".join(f"  {n:<{width}}  {' '.join(fn.__doc__.split())}"
                                         for n, fn in CHECKS.items()),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    # Not `choices`: an unknown name keeps its one-line error.
     ap.add_argument("checks", nargs="*", metavar="check", help="a check to run (default: all)")
     names = ap.parse_args().checks or list(CHECKS)
     global ROOT

@@ -8,39 +8,34 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # main's runs save the caches every branch restores: a newer push waits rather than cancel a
-  # cold build, then hits its cache.
+  # Never cancel main: its runs save the caches.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 env:
-  # Where `pipx install` gets keal. While the Keal repo is private, this needs read access to
-  # it: a token in a repo secret, as
+  # For a private Keal repo:
   #   git+https://x-access-token:${{ secrets.KEAL_TOKEN }}@github.com/QED-it/keal
   KEAL: git+https://github.com/QED-it/keal
 
 jobs:
-  # The translator binaries, built on a cache miss.
+  # Build Charon and Aeneas on a cache miss
   toolchain:
     runs-on: ubuntu-latest
-    timeout-minutes: 60     # cold: ~25m Charon+Aeneas
+    timeout-minutes: 60
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v5
 
-      # At the version targets.toml pins, a `v` tag of the Keal repo: another keal would refuse
-      # to run. pipx is on the runner image.
+      # The keal_version targets.toml pins
       - &install-keal
         name: Install keal
         run: |
           version="$(sed -n 's/^keal_version *= *"\(.*\)".*/\1/p' targets.toml)"
           pipx install "$KEAL@v$version"
 
-      # What the binaries are built from: the charon and aeneas pins and pre-patches, and keal,
-      # whose setup.sh builds them.
       - name: Toolchain cache key
         id: key
         run: |
@@ -49,8 +44,6 @@ jobs:
                     keal --version; } | sha256sum | cut -d ' ' -f 1)"
           echo "key=toolchain-${{ runner.os }}-${{ runner.arch }}-$hash" >> "$GITHUB_OUTPUT"
 
-      # The three binaries (~75MB), not their build trees (GBs) or ~/.rustup. Looked up, not
-      # downloaded; saved when the job ends, on a miss.
       - name: Cache the translator binaries
         id: cache
         uses: actions/cache@v5
@@ -62,8 +55,6 @@ jobs:
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
 
-      # opam is not on the runner image; rustup and GNU make are. `charon` runs charon-driver as
-      # a sibling of its own path, and pulls its pinned nightly itself.
       - name: Build Charon and Aeneas
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -71,11 +62,10 @@ jobs:
           opam init --bare --disable-sandboxing -y
           keal setup toolchain
 
-  # The Aeneas Lean library, built on a cache miss: no target or binaries needed, so beside the
-  # toolchain build. Mathlib's oleans come from its own cache server, never GitHub's cache.
+  # Build the Aeneas Lean library on a cache miss
   lean-deps:
     runs-on: ubuntu-latest
-    timeout-minutes: 90     # cold: ~30m
+    timeout-minutes: 90
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
@@ -83,12 +73,9 @@ jobs:
 
       - *install-keal
 
-      # aeneas is the lake path dep. Applies patches/pre/, so a patch broken by upstream fails
-      # here.
       - name: Fetch pinned sources
         run: keal fetch repos
 
-      # By the aeneas pin, not all of repos.lock: a source bump leaves the library as it is.
       - name: Aeneas build cache key
         id: key
         run: |
@@ -97,7 +84,6 @@ jobs:
           hash="${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}"
           echo "key=aeneas-build-${{ runner.os }}-${{ runner.arch }}-$sha-$hash" >> "$GITHUB_OUTPUT"
 
-      # Under vendor/, not .lake/packages. Looked up and saved as the binaries are.
       - name: Cache the Aeneas build
         id: cache
         uses: actions/cache@v5
@@ -116,8 +102,8 @@ jobs:
           test: false
           lint: false
           use-mathlib-cache: false
-          use-github-cache: false           # its key is read from the repo root
-          check-reservoir-eligibility: false # a private repo is never eligible, and it exits 1
+          use-github-cache: false
+          check-reservoir-eligibility: false # fails on a private repo
 
       - name: Build the Aeneas library
         if: steps.cache.outputs.cache-hit != 'true'
@@ -125,7 +111,7 @@ jobs:
           keal fetch mathlib
           lake build aeneas/Aeneas
 
-  # The extraction and the proofs.
+  # Extract, check, build the proofs, run the difftests
   lean:
     needs: [toolchain, lean-deps]
     runs-on: ubuntu-latest
@@ -138,7 +124,6 @@ jobs:
       - name: Fetch pinned sources
         run: keal fetch repos
 
-      # After the fetch, which creates vendor/.
       - name: Restore the translator binaries
         uses: actions/cache/restore@v5
         with:
@@ -146,12 +131,9 @@ jobs:
           key: ${{ needs.toolchain.outputs.key }}
           fail-on-cache-miss: true
 
-      # `lake build` needs the extracted model: the fills import it. The work dir is
-      # extractions/ (gitignored), where the diagnostics upload below looks.
       - name: Extract every target
         run: keal extract
 
-      # libs/ and the gap report must be what the pinned toolchain emits.
       - name: Check the committed extraction is current
         run: keal check extraction
 
@@ -173,8 +155,6 @@ jobs:
       - name: Differential tests
         run: keal check difftest
 
-      # The emitted Lean, the Charon and Aeneas logs (files, not stdout) and the gap report. No
-      # .llbc (regenerable IR) or oleans.
       - name: Upload extraction diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
@@ -188,7 +168,7 @@ jobs:
           retention-days: 4
           if-no-files-found: ignore
 
-  # The checks that need no toolchain, in seconds: none should wait behind the Lean build.
+  # Run the checks that need no toolchain
   static:
     runs-on: ubuntu-latest
     timeout-minutes: 5

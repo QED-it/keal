@@ -1,4 +1,4 @@
-"""`python -m keal`: the `keal` command, with this interpreter."""
+"""`python -m keal`"""
 
 import sys
 

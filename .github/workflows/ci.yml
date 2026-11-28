@@ -14,20 +14,17 @@ permissions:
   contents: read
 
 jobs:
-  # Lint and the tests, in seconds. No toolchain: the tests stub Charon and Aeneas.
+  # Run lint and tests
   static:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
 
-      # pyproject.toml's floor: nothing newer slips into the code.
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
-      # For uvx. Exact tag: astral-sh stopped publishing floating major tags after v7. Its
-      # cache holds ruff at ruff.toml's required-version, so that file keys it.
       - uses: astral-sh/setup-uv@v10.1.0
         with:
           cache-dependency-glob: ruff.toml
@@ -37,16 +34,13 @@ jobs:
           version="$(sed -n 's/^required-version = "\(.*\)".*/\1/p' ruff.toml)"
           uvx --from "ruff$version" ruff check src tests
 
-      # Not editable: the tests then run what a wheel holds, template/ and sh/ included.
       - name: Install keal
         run: pip install .
 
       - name: Tests
         run: python -m unittest discover -v tests
 
-  # Keal's main holds the tool, never a project: a test/ branch (a tool test, whose push run is
-  # its CI) or a bootstrapped one never merges into it. Named for the rule, which is what a PR's
-  # check list shows, and what branch protection requires.
+  # Required by branch protection: no test/ branch or project files merge into main
   bare-main:
     name: test/* never merges into main
     if: (github.base_ref || github.ref_name) == 'main'
@@ -68,12 +62,10 @@ jobs:
             exit 1
           fi
 
-  # The example, end to end with the real toolchain: what the stubbed tests cannot show. The
-  # steps are those of a project's own CI (src/keal/template/dot-github/workflows/keal.yml),
-  # in one job.
+  # Run the example project end to end, as a project's CI does (template keal.yml)
   example:
     runs-on: ubuntu-latest
-    timeout-minutes: 120    # cold: ~25m Charon + Aeneas, ~30m the Aeneas Lean library
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: examples/pedersen
@@ -84,12 +76,10 @@ jobs:
         working-directory: .
         run: pipx install .
 
-      # Before the cache: the fetch refuses a vendor/<repo> that is not a checkout at its pin.
+      # Before the cache restore: fetch refuses a vendor/<repo> off its pin
       - name: Fetch pinned sources
         run: keal fetch repos
 
-      # The translator binaries with their stamps, and the Aeneas library build, keyed by
-      # what builds them: `keal setup toolchain` finds the binaries current and builds nothing.
       - name: Cache the toolchain builds
         uses: actions/cache@v5
         with:
@@ -99,7 +89,6 @@ jobs:
             examples/pedersen/vendor/aeneas/backends/lean/.lake
           key: example-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/pedersen/repos.lock', 'examples/pedersen/lean-toolchain', 'examples/pedersen/lake-manifest.json', 'src/keal/sh/setup.sh') }}
 
-      # opam is not on the runner image; rustup and GNU make are.
       - name: Build Charon and Aeneas, unless cached
         run: |
           sudo apt-get update && sudo apt-get install -y opam
@@ -109,7 +98,6 @@ jobs:
       - name: Extract every target
         run: keal extract
 
-      # The committed gap report must be what the pinned toolchain emits.
       - name: Static checks
         run: keal check targets extraction native-decide
 
@@ -123,7 +111,7 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
-          check-reservoir-eligibility: false # a private repo is never eligible, and it exits 1
+          check-reservoir-eligibility: false # fails on a private repo
 
       - name: Fetch Mathlib build cache
         run: keal fetch mathlib
