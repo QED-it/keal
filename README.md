@@ -155,15 +155,16 @@ with a clean bootstrap in a scratch directory outside the checkout:
 ```sh
 mkdir ../keal-scratch && cd ../keal-scratch
 keal bootstrap OWNER/REPO                           # jedisct1/rust-ed25519-compact works
+keal setup lean
 ```
 
-The first bootstrap there builds Charon, Aeneas and the Aeneas Lean library into `vendor/`, and
-fetches Mathlib into `.lake/`. To reuse them for the next test, clear everything else and
-bootstrap again:
+The first bootstrap there builds Charon and Aeneas into `vendor/`, and `keal setup lean` the
+Aeneas Lean library beside them and Mathlib into `.lake/`. To reuse them for the next test,
+move them to a new scratch directory and bootstrap there:
 
 ```sh
-find . -mindepth 1 -maxdepth 1 ! -name vendor ! -name .lake -exec rm -rf {} +
-rm -rf vendor/<repo>                                # the source and its cargo build
+mkdir ../keal-scratch-2 && mv vendor/charon vendor/aeneas .lake ../keal-scratch-2/
+cd ../keal-scratch-2 && keal bootstrap OWNER/REPO
 ```
 
 [examples/pedersen/](examples/pedersen/) is a real project, the tutorial's. CI runs it end to
