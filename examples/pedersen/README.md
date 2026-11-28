@@ -44,30 +44,22 @@ keal check      # what CI runs: extraction current, native_decide ban, difftests
 | --- | --- | --- |
 | `repos.lock` | the pins: zk-elgamal-proof at `baecd1c`, Charon, Aeneas | `keal bootstrap` |
 | `targets.toml` | what to extract: the two types, curve crates opaque; the Keal version | you |
-| `libs/Example/Model/PedersenSlice/Types.lean` | the extracted types | Keal (gitignored) |
-| `libs/Example/Model/PedersenSlice/TypesExternal_Template.lean` | the holes: dalek types Aeneas cannot see | Keal (gitignored) |
-| `libs/Example/Model/PedersenSlice/TypesExternal.lean` | the holes filled | you |
-| `libs/Example/Spec/Curve.lean` | the trusted curve interface | you |
-| `libs/Example/Bridge/PedersenSlice.lean` | proofs that the model meets the interface | you |
+| `libs/ZkSdk/Model/PedersenSlice/Types.lean` | the extracted types | Keal (gitignored) |
+| `libs/ZkSdk/Model/PedersenSlice/TypesExternal_Template.lean` | the holes: dalek types Aeneas cannot see | Keal (gitignored) |
+| `libs/ZkSdk/Model/PedersenSlice/TypesExternal.lean` | the holes filled | you |
+| `libs/ZkSdk/Spec/Curve.lean` | the trusted curve interface | you |
+| `libs/ZkSdk/Bridge/PedersenSlice.lean` | proofs that the model meets the interface | you |
 | `tests/difftest/curve/` | the interface checked against dalek | you |
 | `docs/gap-report.md` | the inventory of what did not translate | Keal (committed) |
 
 ## Walkthrough
 
-**1. Start the project.** `keal bootstrap`, in an empty directory, wrote the project's files,
-pinned the source and extracted a first target. This one started as:
-
-```sh
-mkdir pedersen && cd pedersen
-keal bootstrap solana-program/zk-elgamal-proof \
-    --ref baecd1c506809127afa5bbcfd9b5ad35c163a5a0 --crate zk-sdk --lib Example \
-    --target crate::encryption::pedersen::PedersenCommitment
-```
-
-`--crate` is the crate's directory in the repo, `--lib` the name of the Lean library, and
-`--target` the first item to extract; without it, bootstrap picks a simple function that
-extracts clean. A bootstrapped project also gets a CI workflow, a `CLAUDE.md` and the agent
-skills. This directory leaves them out: it lives in Keal's repo, whose CI runs it.
+**1. Start the project.** Already done: this project was started by
+[`keal bootstrap`](../../README.md#usage-setup-for-a-rust-repo), which wrote its files, pinned
+zk-elgamal-proof in `repos.lock` and extracted a first target from its `zk-sdk` crate. The Lean
+library, `ZkSdk` here (bootstrap's `--lib`; by default the crate's name), holds the hand-written
+Lean in `libs/ZkSdk/`. A bootstrapped project also gets a CI workflow, a `CLAUDE.md` and the
+agent skills. This directory leaves them out: it lives in Keal's repo, whose CI runs it.
 
 **2. Choose what to extract.** `targets.toml` is then edited by hand. Here one target,
 `PedersenSlice`, starts Charon from the two types, not their module: a module start would also

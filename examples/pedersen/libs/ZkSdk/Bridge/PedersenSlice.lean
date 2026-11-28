@@ -1,10 +1,10 @@
 -- Bridge verification: the Aeneas-extracted solana-zk-sdk types reduce, through the
--- hand-written TypesExternal bridge, to the trusted interface in Example.Spec.Curve - i.e.
+-- hand-written TypesExternal bridge, to the trusted interface in ZkSdk.Spec.Curve - i.e.
 -- the extracted code is typed against the axiomatized curve, not against fresh axioms.
 --
 -- Every line here observes generated output (`Types.lean`), so each catches extraction
 -- drift.
-import Example.Model.PedersenSlice.Types
+import ZkSdk.Model.PedersenSlice.Types
 
 open ZkSdk
 

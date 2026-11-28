@@ -2,7 +2,7 @@
 -- its points a module over them. This half computes the scalar side, which Lean can evaluate,
 -- and prints one line per point axiom, which Lean cannot: the Rust half (`main.rs`) prints the
 -- same lines from dalek, and `keal check difftest` compares the two.
-import Example.Spec.Curve
+import ZkSdk.Spec.Curve
 set_option autoImplicit false
 open ZkSdk.Curve
 
@@ -29,7 +29,7 @@ def pr (s : Scalar) : String := toString s.val
 open Lean Meta in
 #eval show MetaM Unit from do
   let env ← getEnv
-  let some m := env.getModuleIdx? `Example.Spec.Curve | throwError "no Example.Spec.Curve"
+  let some m := env.getModuleIdx? `ZkSdk.Spec.Curve | throwError "no ZkSdk.Spec.Curve"
   let mut axioms := #[]
   for n in env.header.moduleData[m.toNat]!.constNames do
     let some (.axiomInfo a) := env.find? n | continue
