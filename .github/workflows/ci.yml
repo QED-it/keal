@@ -44,6 +44,30 @@ jobs:
       - name: Tests
         run: python -m unittest discover -v tests
 
+  # Keal's main holds the tool, never a project: a test/ branch (a tool test, whose push run is
+  # its CI) or a bootstrapped one never merges into it. Named for the rule, which is what a PR's
+  # check list shows, and what branch protection requires.
+  bare-main:
+    name: test/* never merges into main
+    if: (github.base_ref || github.ref_name) == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fail a test/ branch or a project at the root
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD_REF" == test/* ]]; then
+            echo "::error title=test/* never merges into main::$HEAD_REF is a tool test: close this PR; the branch's push run is its CI"
+            exit 1
+          fi
+          if [ -e targets.toml ] || [ -e repos.lock ]; then
+            echo "::error title=test/* never merges into main::a project's files at the root: a bootstrapped branch never merges into main"
+            exit 1
+          fi
+
   # The example, end to end with the real toolchain: what the stubbed tests cannot show. The
   # steps are those of a project's own CI (src/keal/template/dot-github/workflows/keal.yml),
   # in one job.
