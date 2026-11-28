@@ -4,7 +4,8 @@
 command is a module here or a script in `sh/`: `keal bootstrap` runs `bootstrap.py`, `setup`
 `sh/setup.sh`, `extract` `extract.py`, `check` `ci_checks.py`, `gap-report` `gap_report.py`,
 `fetch` `sh/fetch.sh`. `project.py` finds the project a command works on, from the working
-directory, and writes a new one from `template/`. Run in this order:
+directory, checks it pins this keal and the toolchain this keal is written for, and writes a
+new one from `template/`. Run in this order:
 
 | Module | Purpose |
 | --- | --- |

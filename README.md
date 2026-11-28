@@ -89,7 +89,9 @@ keal --version
 ```
 
 A project pins the Keal version it is built with (`keal_version` in its `targets.toml`), and
-`keal` refuses to work on a project that pins another: install the one it names.
+`keal` refuses to work on a project that pins another: install the one it names. A Keal version
+is also written for one toolchain, the Charon, Aeneas and Lean pins of its template, and
+`keal` refuses a project pinned to another one, printing the pins to set.
 
 The rest of the prerequisites (`rustup`, `elan`, `opam`, GNU `make`) are what a project builds
 with: [Setup](src/keal/template/README.md#setup).

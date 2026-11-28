@@ -4,6 +4,7 @@ targets.toml and repos.lock. The package holds no project state of its own, so o
 `keal` serves every project. A new project starts as a copy of template/ (init).
 """
 
+import json
 import os
 import shutil
 import sys
@@ -23,6 +24,10 @@ DOT = "dot-"
 # targets.toml's pin of Keal itself, as the template spells it unset: init fills it in.
 VERSION_KEY = "keal_version"
 UNSET = f'{VERSION_KEY} = ""'
+# The toolchain this keal is written for (extract's Charon and Aeneas flags, setup.sh's opam
+# pin), as the template pins it: repos.lock's entries, lean-toolchain, and the Lean packages.
+TOOLCHAIN_REPOS = ("aeneas", "charon")
+LEAN_TOOLCHAIN, LAKE_MANIFEST = "lean-toolchain", "lake-manifest.json"
 # Made by init, not copied: a wheel holds no symlinks. Claude Code reads .claude/.
 LINKS = {".claude": ".agent"}
 
@@ -50,11 +55,51 @@ def check_version(root: Path) -> None:
     except tomllib.TOMLDecodeError as e:
         sys.exit(f"{MARKERS[0]}: {e}")
     if want == __version__:
+        check_toolchain(root)
         return
     pinned = f"pins keal {want}" if want else f"pins no keal: it has no {VERSION_KEY}"
     sys.exit(f"keal: this is keal {__version__}, and {root / MARKERS[0]} {pinned}.\n"
              + (f"Install keal {want}, or to" if want else "To") + f" move the project to this "
              f'one set {VERSION_KEY} = "{__version__}" there, then re-run keal extract.')
+
+
+def lock_rows(lock: Path) -> dict[str, list[str]]:
+    """repos.lock's entries: name -> [url, commit]."""
+    rows = (ln.split() for ln in lock.read_text().splitlines())
+    return {r[0]: r[1:] for r in rows if r and not r[0].startswith("#")}
+
+
+def lean_packages(manifest: Path) -> dict[str, tuple]:
+    """lake-manifest.json's packages: name -> where it comes from and at which rev."""
+    return {p["name"]: (p.get("url") or p.get("dir"), p.get("rev"))
+            for p in json.loads(manifest.read_text())["packages"]}
+
+
+def check_toolchain(root: Path) -> None:
+    """Exit unless `root` pins the toolchain this keal is written for. A project's pins are
+    copies of the template's, made at bootstrap: bumping keal_version alone leaves it on the old
+    toolchain. On a mismatch, print what the pins should be."""
+    pins = lock_rows(root / MARKERS[1])
+    lines = {ln.split()[0]: ln for ln in (TEMPLATE / MARKERS[1]).read_text().splitlines()
+             if ln.split() and ln.split()[0] in TOOLCHAIN_REPOS}
+    fixes = [f"{MARKERS[1]}:\n    {ln}" for name, ln in lines.items()
+             if pins.get(name) != ln.split()[1:]]
+    lean, mine = (TEMPLATE / LEAN_TOOLCHAIN).read_text().strip(), root / LEAN_TOOLCHAIN
+    if not mine.is_file() or mine.read_text().strip() != lean:
+        fixes.append(f"{LEAN_TOOLCHAIN}:\n    {lean}")
+    # The template's packages, at its revs; a project may require more of its own.
+    want = lean_packages(TEMPLATE / LAKE_MANIFEST)
+    try:
+        have = lean_packages(root / LAKE_MANIFEST)
+    except (OSError, ValueError, KeyError):
+        have = {}
+    if stale := sorted(n for n, pin in want.items() if have.get(n) != pin):
+        fixes.append(f"{LAKE_MANIFEST}: the entries of {', '.join(stale)}, as in\n    "
+                     f"{TEMPLATE / LAKE_MANIFEST}")
+    if fixes:
+        sys.exit(f"keal: keal {__version__} is written for another toolchain than {root} pins. "
+                 f"Set:\n  " + "\n  ".join(fixes) + "\nthen rm -rf the bumped vendor/ repos, "
+                 "keal setup, and keal extract.")
 
 
 def sh(script: str, *args: str) -> list[str]:

@@ -156,6 +156,21 @@ class Version(Case):
         self.assertEqual(p.returncode, 1)
         self.assertIn("no keal_version", p.stderr)
 
+    def test_another_toolchain_is_refused(self):
+        # A project keeps the toolchain bootstrap copied in: a keal written for another one
+        # names the pins to set.
+        root = self.new_project()
+        lock = (root / "repos.lock").read_text()
+        aeneas = next(ln for ln in lock.splitlines() if ln.startswith("aeneas "))
+        (root / "repos.lock").write_text(lock.replace(aeneas, aeneas[:-40] + "1" * 40))
+        (root / "lean-toolchain").write_text("leanprover/lean4:v4.0.0\n")
+        p = keal("extract", "--dry-run", cwd=root)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn(aeneas, p.stderr)
+        self.assertIn((project.TEMPLATE / "lean-toolchain").read_text().strip(), p.stderr)
+        self.assertNotIn("charon ", p.stderr)
+        self.ok(keal("extract", "--help", cwd=root))
+
 
 class Bootstrap(Case):
     def test_starts_a_project_then_refuses_a_nested_one(self):

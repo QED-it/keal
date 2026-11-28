@@ -73,9 +73,13 @@ build, paid once, as later `lake build`s reuse `.lake/`.
 
 The project holds no copy of Keal, it pins a version of it: `keal_version` in `targets.toml`.
 `keal` at another version refuses to run here, and CI installs that one, so every run of the
-project renders the same gap report. To upgrade, install the new `keal`, set `keal_version`,
-re-run `keal extract` and commit the two together. The files `keal bootstrap` wrote here (the
-lakefile, the CI workflow, the skills) are the project's from then on.
+project renders the same gap report. Each Keal version is also written for one toolchain:
+`repos.lock`'s `aeneas` and `charon` pins, `lean-toolchain` and the `lake-manifest.json`
+packages, copied here at bootstrap. To upgrade, install the new `keal` and set `keal_version`;
+`keal` then prints any of those pins that the new version wants changed. Set them, remove the
+bumped `vendor/` repos, run `keal setup` and `keal extract`, and commit it all together. The
+files `keal bootstrap` wrote here (the lakefile, the CI workflow, the skills) are the project's
+from then on.
 
 ## Layout
 
