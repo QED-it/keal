@@ -31,7 +31,7 @@ project's: `rustup`, `elan`, `opam` 2.5+, GNU `make` 4+
 ([Setup](../../src/keal/template/README.md#setup)).
 
 ```sh
-git clone git@github.com:QED-it/keal.git && cd keal/examples/pedersen
+git clone https://github.com/QED-it/keal.git && cd keal/examples/pedersen
 keal setup      # Charon + Aeneas, extraction, lake build
 keal check      # what CI runs: extraction current, native_decide ban, difftests
 ```
@@ -130,7 +130,6 @@ is how far the trust is checked, and the table says so.
 
 The same steps scale to a real project: add targets to `targets.toml`, fill each target's
 holes, grow the interface only as the proofs need it, and give every new axiom a line in a
-difftest. [zk-sdk-verification](https://github.com/QED-it/zk-sdk-verification) is that
-project. A project's [README](../../src/keal/template/README.md) covers
-patches (`patches/pre/`, `patches/post/`) for code Aeneas does not translate, and the
-`extract-pre` and `extract-post` skills it ships with walk through closing a gap.
+difftest. A project's [README](../../src/keal/template/README.md) covers patches
+(`patches/pre/`, `patches/post/`) for code Aeneas does not translate, and the `extract-pre`
+and `extract-post` skills it ships with walk through closing a gap.

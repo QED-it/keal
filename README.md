@@ -14,6 +14,9 @@
 
 ---
 
+> Keal is currently experimental. As such, commands, file layouts and the pinned toolchain may
+> change between versions.
+
 **Keal = Keel + Lean.** A keel is the spine of a ship: it runs the full length of the hull, holds
 the frames together and keeps the vessel upright. It sits below the waterline, out of sight, and
 nothing ships without one. Keal is the spine of a Rust verification project, built in Lean: it
@@ -84,7 +87,7 @@ Keal is a Python package with one command, `keal`. It needs Python 3.11+ and not
 the standard library:
 
 ```sh
-pipx install git+ssh://git@github.com/QED-it/keal.git@v0.1.0   # or: uv tool install ...
+pipx install git+https://github.com/QED-it/keal.git@v0.1.0   # or: uv tool install ...
 keal --version
 ```
 
@@ -143,7 +146,7 @@ The package is `src/keal/` ([its README](src/keal/README.md) maps commands to mo
 project template `src/keal/template/`. Install the checkout itself, so `keal` runs it:
 
 ```sh
-git clone git@github.com:QED-it/keal.git && cd keal
+git clone https://github.com/QED-it/keal.git && cd keal
 pip install -e .                                    # or: pipx install -e .
 python -m unittest discover tests
 uvx --from 'ruff==0.16.7' ruff check src tests      # the lint CI runs

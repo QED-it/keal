@@ -15,8 +15,6 @@ permissions:
   contents: read
 
 env:
-  # For a private Keal repo:
-  #   git+https://x-access-token:${{ secrets.KEAL_TOKEN }}@github.com/QED-it/keal
   KEAL: git+https://github.com/QED-it/keal
 
 jobs:
