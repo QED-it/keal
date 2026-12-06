@@ -164,10 +164,11 @@ keal setup lean
 
 The first bootstrap there builds Charon and Aeneas into `vendor/`, and `keal setup lean` the
 Aeneas Lean library beside them and Mathlib into `.lake/`. To reuse them for the next test,
-move them to a new scratch directory and bootstrap there:
+move them to the same places in a new scratch directory and bootstrap there:
 
 ```sh
-mkdir ../keal-scratch-2 && mv vendor/charon vendor/aeneas .lake ../keal-scratch-2/
+mkdir -p ../keal-scratch-2/vendor && mv vendor/charon vendor/aeneas ../keal-scratch-2/vendor/
+mv .lake ../keal-scratch-2/
 cd ../keal-scratch-2 && keal bootstrap OWNER/REPO
 ```
 
