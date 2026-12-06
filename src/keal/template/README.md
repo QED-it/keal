@@ -233,7 +233,7 @@ flag, never by parsing the logs. Its "Where to look" section names the logs of e
 that is not clean, and `keal gap-report extractions` re-renders it from the record alone. The
 report is committed, so a reviewer sees what changed in the diff; CI re-runs a full extraction
 and fails if the committed report or `libs/` differ from it, and on a failure uploads
-`extractions/` (llbcs aside) as the `extraction-diagnostics` artifact, kept 4 days.
+`extractions/` (llbcs aside) as the `extraction-diagnostics` artifact.
 
 ## Guardrails
 

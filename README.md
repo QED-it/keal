@@ -14,7 +14,7 @@
 
 ---
 
-> Keal is currently experimental. As such, commands, file layouts and the pinned toolchain may
+> Keal is currently experimental: commands, file layouts and the pinned toolchain may
 > change between versions.
 
 **Keal = Keel + Lean.** A keel is the spine of a ship: it runs the full length of the hull, holds
@@ -108,7 +108,7 @@ on it.
 
 ```sh
 mkdir my-verification && cd my-verification
-keal bootstrap https://github.com/OWNER/REPO         # or OWNER/REPO; --help for the options
+keal bootstrap https://github.com/OWNER/REPO        # or OWNER/REPO; --help for the options
 keal setup lean                                     # the Mathlib cache, then lake build
 git remote add origin <project repo> && git push -u origin main
 ```
@@ -158,7 +158,7 @@ with a clean bootstrap in a scratch directory outside the checkout:
 
 ```sh
 mkdir ../keal-scratch && cd ../keal-scratch
-keal bootstrap OWNER/REPO                           # jedisct1/rust-ed25519-compact works
+keal bootstrap OWNER/REPO                           # e.g. jedisct1/rust-ed25519-compact
 keal setup lean
 ```
 
