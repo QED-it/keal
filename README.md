@@ -147,7 +147,8 @@ project template `src/keal/template/`. Install the checkout itself, so `keal` ru
 
 ```sh
 git clone https://github.com/QED-it/keal.git && cd keal
-pip install -e .                                    # or: pipx install -e .
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .
 python -m unittest discover tests
 uvx --from 'ruff==0.16.7' ruff check src tests      # the lint CI runs
 ```

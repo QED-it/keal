@@ -9,7 +9,7 @@ __pycache__/
 *.egg-info/
 /build/
 /dist/
+.venv/
 
 # ruff's cache
 .ruff_cache/
-
