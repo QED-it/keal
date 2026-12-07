@@ -418,11 +418,15 @@ def main() -> int:
         else:
             on = enabled(manifest, extract.parse_targets()["features"])
             paths, off = candidates(crate, on)
-            print(f"==> pick a target: {len(paths)} candidate(s), up to {TRIES} tried")
+            print(f"==> pick a target: {len(paths)} candidate(s)"
+                  + (f", up to {TRIES} tried" if paths else ""))
             if off:
                 print("    not tried, behind features not enabled: "
                       + ", ".join(f"{n} ({k})" for n, k in sorted(off.items()))
                       + "; targets.toml `features` enables them")
+            if not paths:
+                sys.exit(f"{shown}: no free, non-generic, `unsafe`-free `pub fn` to try: re-run "
+                         f"here with --target, e.g. --target crate::module::function")
             best = try_targets(paths, write, ws)
             if not best:
                 sys.exit(f"no candidate extracted clean and unsafe-free: pass --target "
