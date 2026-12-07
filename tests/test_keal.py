@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from keal import __version__, cli, project
+from keal import __version__, bootstrap, cli, project
 
 COMMANDS = list(cli.COMMANDS)
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples/pedersen"
@@ -190,6 +190,15 @@ class Bootstrap(Case):
         self.assertEqual(p.returncode, 1)
         self.assertIn(f"inside the git repo at {self.tmp}", p.stderr)
         self.assertEqual(list(sub.iterdir()), [])
+
+    def test_workspace_members_expand_globs(self):
+        for d in ("a", "crates/b", "crates/c", "crates/old", "crates/docs"):
+            (self.tmp / d).mkdir(parents=True)
+            if d != "crates/docs":  # not a crate
+                (self.tmp / d / "Cargo.toml").write_text("")
+        manifest = {"workspace": {"members": ["a", "crates/*", "missing"],
+                                  "exclude": ["crates/old"]}}
+        self.assertEqual(bootstrap.members(self.tmp, manifest), ["a", "crates/b", "crates/c"])
 
 
 class Pipeline(Case):

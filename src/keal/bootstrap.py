@@ -263,6 +263,19 @@ def resolve(url: str, ref: str) -> str:
     return shas[0]
 
 
+def members(ws: Path, manifest: dict) -> list[str]:
+    """A cargo workspace's member crates, globs expanded and `exclude` dropped, relative to ws."""
+    table = manifest.get("workspace", {})
+    exclude = {(ws / e).resolve() for e in table.get("exclude", [])}
+    found = []
+    for pattern in table.get("members", []):
+        for d in sorted(ws.glob(pattern)) if any(c in pattern for c in "*?[") else [ws / pattern]:
+            rel = d.relative_to(ws).as_posix()
+            if (d / "Cargo.toml").is_file() and d.resolve() not in exclude and rel not in found:
+                found.append(rel)
+    return found
+
+
 def pin_lockfile(name: str, repo: Path, crate: Path) -> Path:
     """Add a missing Cargo.lock as a pre-patch. Returns the cargo workspace root."""
     manifest = run("cargo", "locate-project", "--workspace", "--message-format", "plain",
@@ -371,13 +384,17 @@ def main() -> int:
         print(f"    kept from an earlier run: {pin[1]}")
     run(*project.sh("fetch.sh", "repos"), stdout=None)
     repo = ROOT / "vendor" / name
-    crate = repo / args.crate
+    crate, shown = repo / args.crate, Path("vendor", name, args.crate).as_posix()
     if not (crate / "Cargo.toml").is_file():
-        sys.exit(f"vendor/{name}/{args.crate}: no Cargo.toml: pass --crate, the crate's directory")
+        sys.exit(f"{shown}: no Cargo.toml: pass --crate, the crate's directory")
     manifest = tomllib.loads((crate / "Cargo.toml").read_text())
     if "package" not in manifest:
-        members = manifest.get("workspace", {}).get("members", [])
-        sys.exit(f"{crate}: a workspace; pass --crate, one of: {', '.join(members)}")
+        found = [Path(args.crate, m).as_posix() for m in members(crate, manifest)]
+        if not found:
+            sys.exit(f"{shown}: a workspace with no member crates: pass --crate, the crate's "
+                     f"directory")
+        sys.exit(f"{shown}: a workspace: re-run here with --crate, one of: {', '.join(found)}\n"
+                 f"    e.g. keal bootstrap {args.url} --crate {found[0]}")
     lib = args.lib or camel(manifest["package"]["name"])
     if not extract.MODULE_NAME.fullmatch(lib):
         sys.exit(f"library name {lib!r} must match [A-Z][A-Za-z0-9]*: pass --lib")
