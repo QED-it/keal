@@ -153,23 +153,25 @@ python -m unittest discover tests
 uvx --from 'ruff==0.16.7' ruff check src tests      # the lint CI runs
 ```
 
-The tests stub Charon and Aeneas, so a change to the pipeline itself is also tested end to end,
-with a clean bootstrap in a scratch project. Scratch projects go in `scratch/`, which git
-ignores, so bootstrap starts them there. Their `vendor/` symlinks share one toolchain,
-`scratch/.toolchain/`:
+The tests stub Charon and Aeneas: a pipeline change is also tested end to end, in a scratch
+project in `scratch/`. Git ignores it, so bootstrap starts there. Symlinks share one
+toolchain and Mathlib in `scratch/.toolchain/`: the first project builds them (1.6 GB), the next
+ones take about 30 MB each. Run one setup at a time.
 
 ```sh
-mkdir -p scratch/.toolchain/charon scratch/.toolchain/aeneas    # once, empty
-mkdir -p scratch/NAME/vendor && cd scratch/NAME                 # one per test
-ln -s ../../.toolchain/charon ../../.toolchain/aeneas vendor/
+mkdir -p scratch/.toolchain/{charon,aeneas,lake-packages}                  # once
+link() { mkdir -p vendor .lake && ln -s ../../.toolchain/{charon,aeneas} vendor/ &&
+         ln -s ../../.toolchain/lake-packages .lake/packages; }
+mkdir scratch/NAME && cd scratch/NAME && link
 keal bootstrap OWNER/REPO                           # e.g. jedisct1/rust-ed25519-compact
 keal setup lean
+# a teammate's clone: only what bootstrap committed
+git clone -q . ../NAME-clone && cd ../NAME-clone && link && keal setup && keal check
 ```
 
-The first bootstrap builds Charon and Aeneas into `scratch/.toolchain/`, and the first `keal
-setup lean` the Aeneas Lean library there; the next projects reuse both. Run one setup at a
-time. `rm -rf scratch/NAME` deletes a test; after a toolchain pin bump, `rm -rf
-scratch/.toolchain` and re-run the first line.
+`rm -rf scratch/NAME` deletes a test; after a toolchain or Mathlib pin bump, `rm -rf
+scratch/.toolchain` and re-run the first line. Without `link`, a project builds its own
+toolchain and Mathlib, as a user's does: the run to make before a release.
 
 [examples/pedersen/](examples/pedersen/) is a real project, the tutorial's. CI runs it end to
 end with the real toolchain, so it is also the place to try a change on: `keal setup` there
