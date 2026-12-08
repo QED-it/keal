@@ -115,10 +115,10 @@ git remote add origin <project repo> && git push -u origin main
 
 `keal bootstrap` writes the project's files and makes the directory a git repo. It pins the
 source repo in `repos.lock`, builds Charon and Aeneas if missing or stale (`keal setup
-toolchain`), picks one target that extracts clean (or takes `--target`), names the
-Lean library after the crate (or `--lib`), extracts it, then commits the project. `keal setup
-lean` builds the Lean side: the Mathlib cache, then `lake build`. `--help` says how the
-target is picked.
+toolchain`), picks one target that extracts clean (or takes `--target`), names it after its
+item (or `--name`) and the Lean library after the crate (or `--lib`), extracts it, then
+commits the project. `keal setup lean` builds the Lean side: the Mathlib cache, then `lake
+build`. `--help` says how the target is picked.
 
 **Next: [After bootstrap →](src/keal/template/README.md#after-bootstrap)**, or the
 [tutorial](examples/pedersen/README.md): a small, complete project read step by step, from the

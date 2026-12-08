@@ -1,7 +1,7 @@
 """
 keal bootstrap: start a Keal project for a Rust repo, once, with one target.
 
-    keal bootstrap URL [--ref REF] [--crate DIR] [--target PATH...] [--lib NAME]
+    keal bootstrap URL [--ref REF] [--crate DIR] [--target PATH...] [--name NAME] [--lib NAME]
 
 Run it in an empty directory outside any git repo. Writes the project template, makes it a
 git repo, pins URL at REF in repos.lock, builds the toolchain if needed, picks a target,
@@ -10,8 +10,8 @@ extracts it and commits the project. Next: `keal setup lean`.
 Without --target, the candidates are the crate's free, non-generic, `unsafe`-free `pub fn`s,
 simplest first. Up to 10 are extracted; the first clean one with no axioms wins, else the clean
 one with the fewest. `keal bootstrap URL --target A B` makes one target of A and B, named
-after A. It stays even if blocked, its gaps in the report; any other failure leaves the
-template and the pin, for a rerun.
+after A, or --name. It stays even if blocked, its gaps in the report; any other failure leaves
+the template and the pin, for a rerun.
 """
 
 import argparse
@@ -360,8 +360,11 @@ def main() -> int:
     ap.add_argument("--crate", default=".", help="the crate's directory in the repo (default: .)")
     ap.add_argument("--target", action="extend", nargs="+", metavar="PATH",
                     help="the items to extract, e.g. crate::module::function")
+    ap.add_argument("--name", help="the target's name (default: its first item's, in CamelCase)")
     ap.add_argument("--lib", help="the Lean library name (default: the crate's, in CamelCase)")
     args = ap.parse_args()
+    if args.name and not extract.MODULE_NAME.fullmatch(args.name):
+        sys.exit(f"--name: {args.name!r} is not a Lean module name, [A-Z][A-Za-z0-9]*")
     start_project()
     bind()
 
@@ -421,9 +424,10 @@ def main() -> int:
     try:
         if args.target:
             paths = args.target
-            target = camel(paths[0].rsplit("::", 1)[-1])
+            target = args.name or camel(paths[0].rsplit("::", 1)[-1])
             if not extract.MODULE_NAME.fullmatch(target):
-                sys.exit(f"--target: {target!r} is not a Lean module name, [A-Z][A-Za-z0-9]*")
+                sys.exit(f"--target: {target!r} is not a Lean module name, "
+                         f"[A-Z][A-Za-z0-9]*: pass --name")
         else:
             on = enabled(manifest, extract.parse_targets()["features"])
             paths, off = candidates(crate, on)
@@ -441,7 +445,7 @@ def main() -> int:
                 sys.exit(f"no candidate extracted clean and unsafe-free: pass --target "
                          f"(logs in {TRIALS.relative_to(ROOT)}/)")
             _, target, path = best
-            paths = [path]
+            target, paths = args.name or target, [path]
         path = ", ".join(paths)
         write(target, paths)
 

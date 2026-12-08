@@ -182,6 +182,11 @@ class Bootstrap(Case):
         self.assertIn("inside the Keal project", p.stderr)
         self.assertFalse((sub / "targets.toml").exists())
 
+    def test_refuses_a_name_lean_cannot_take_before_writing_anything(self):
+        p = keal("bootstrap", "someone/repo", "--name", "ntt", cwd=self.tmp)
+        self.assertIn("--name: 'ntt' is not a Lean module name", p.stderr)
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
     def test_refuses_to_start_inside_another_git_repo(self):
         subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
         sub = self.tmp / "verification"
