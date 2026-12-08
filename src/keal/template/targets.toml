@@ -36,7 +36,10 @@ features = []
 
 [defaults]
 # Add the source's dependencies here as `<crate>::_`.
-opaque = ["core::_", "alloc::_", "std::_"]
+opaque = ["core::_", "alloc::_", "std::_",
+          # `(a..b).contains(&x)`, common in debug_assert!: Aeneas cannot expand their `Bound`
+          "core::ops::range::RangeBounds::contains", "core::ops::range::RangeBounds::is_empty"]
 # Types the code builds or matches on: Aeneas fails without them.
 include = ["core::option::Option", "core::result::Result", "core::ops::range::_",
-           "core::marker::PhantomData", "core::ops::control_flow::ControlFlow"]
+           "core::marker::PhantomData", "core::ops::control_flow::ControlFlow",
+           "core::panicking::AssertKind"]  # assert_eq!, debug_assert_eq!
