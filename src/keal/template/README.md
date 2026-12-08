@@ -254,6 +254,8 @@ fetches the Mathlib cache and runs `lake build`. The bootstrap target, `{{target
    (`opaque_extra = ["<crate>::_"]`), and iterate with `keal extract --only`.
 2. Close the gaps of each target not `clean` in the gap report with a patch, pre (Rust)
    preferred over post (Lean): the `extract-pre` and `extract-post` skills (`.agent/skills/`).
+   `clean` is the tools' verdict, not Lean's: an Aeneas bug can emit Lean that `lake build`
+   rejects, a gap for a post-patch too.
 3. Replace the template axioms in the `*External.lean` fills with Lean definitions where
    possible (the `extract-post` skill); the rest stay trusted.
 4. Write proofs in `libs/{{lib}}/` beside `Model/`, each listed as a `proves` entry of its
