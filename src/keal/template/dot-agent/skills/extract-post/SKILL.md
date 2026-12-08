@@ -60,7 +60,7 @@ is a `hand-model`.
 A keyed block above the diff, the record a reviewer reads instead of the chat:
 
 ```
-Gap: <the function as the Aeneas log names it>
+Gap: <the function as the Aeneas log names it, else the Lean def(s) lake build rejects>
 Targets: <the targets it applies to, comma-separated>
 Error: <Aeneas/Charon failure, with the mismatch if there is one>
 Why not the other side: <the Rust tries and why they were too strong>

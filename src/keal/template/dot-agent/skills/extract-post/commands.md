@@ -27,6 +27,10 @@ silent.
 grep "because of previous error" extractions/aeneas-$T.log
 ```
 
+No such line when Aeneas emitted the body and `lake build` rejects it (an Aeneas bug, the
+target still `clean`): `Gap:` is then the generated Lean `def` names the errors are in,
+comma-separated.
+
 ## Write the patch
 
 Generated files only, none added, removed or renamed. One diff per file, appended after the
