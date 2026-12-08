@@ -75,8 +75,8 @@ Axioms: unchanged | <what>
 - `Error` and `Why not the other side` may wrap lines: the type mismatch, the `const` /
   `static` tries. No slogans. `Why not the other side` is what justifies leaving pre.
 - `Tests:` says whether `lake build` reaches the patched Lean. A target that syncs
-  (`tool-errors` or `clean`) is compiled by CI. A `sorry` target is never synced, so its
-  Lean elaborates only by hand. `cargo test` cannot pass or fail on a Lean edit.
+  (`clean`, `tool-errors` or `lean-errors`) is compiled by CI. A `sorry` target is never
+  synced, so its Lean elaborates only by hand. `cargo test` cannot pass or fail on a Lean edit.
 - `Axioms:` matches `#print axioms`.
 
 A heading that outgrows a short block: stop and ask before moving it to a file of its own.

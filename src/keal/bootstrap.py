@@ -1,7 +1,7 @@
 """
 keal bootstrap: start a Keal project for a Rust repo, once, with one target.
 
-    keal bootstrap URL [--ref REF] [--crate DIR] [--target PATH] [--lib NAME]
+    keal bootstrap URL [--ref REF] [--crate DIR] [--target PATH...] [--lib NAME]
 
 Run it in an empty directory outside any git repo. Writes the project template, makes it a
 git repo, pins URL at REF in repos.lock, builds the toolchain if needed, picks a target,
@@ -9,8 +9,9 @@ extracts it and commits the project. Next: `keal setup lean`.
 
 Without --target, the candidates are the crate's free, non-generic, `unsafe`-free `pub fn`s,
 simplest first. Up to 10 are extracted; the first clean one with no axioms wins, else the clean
-one with the fewest. A --target item stays even if blocked, its gaps in the report; any other
-failure leaves the template and the pin, for a rerun.
+one with the fewest. `keal bootstrap URL --target A B` makes one target of A and B, named
+after A. It stays even if blocked, its gaps in the report; any other failure leaves the
+template and the pin, for a rerun.
 """
 
 import argparse
@@ -335,7 +336,7 @@ def try_targets(paths: list[str], write, ws: Path):
         name = camel(path.rsplit("::", 1)[-1])
         if not extract.MODULE_NAME.fullmatch(name):
             continue
-        write(name, path)
+        write(name, [path])
         t = extract.parse_targets()["targets"][0]
         t["run"], _ = extract.extract_one(t, TRIALS, [str(extract.AENEAS)], env)
         rec = gap_report.scan_target(TRIALS, t)
@@ -357,7 +358,8 @@ def main() -> int:
     ap.add_argument("url", help="git URL, or OWNER/REPO on GitHub")
     ap.add_argument("--ref", help="branch, tag or commit to pin (default: HEAD)")
     ap.add_argument("--crate", default=".", help="the crate's directory in the repo (default: .)")
-    ap.add_argument("--target", help="the item to extract, e.g. crate::module::function")
+    ap.add_argument("--target", action="extend", nargs="+", metavar="PATH",
+                    help="the items to extract, e.g. crate::module::function")
     ap.add_argument("--lib", help="the Lean library name (default: the crate's, in CamelCase)")
     args = ap.parse_args()
     start_project()
@@ -411,13 +413,15 @@ def main() -> int:
     keys = f'repo = "{name}"\ncrate = "{args.crate}"\n'
     head = bare.replace("[defaults]\n", "[defaults]\n" + keys, 1)
 
-    def write(target: str, path: str):
-        TARGETS.write_text(head + f'\n[[target]]\nname = "{target}"\nstart_from = ["{path}"]\n')
+    def write(target: str, paths: list[str]):
+        items = ", ".join(f'"{p}"' for p in paths)
+        TARGETS.write_text(head + f'\n[[target]]\nname = "{target}"\nstart_from = [{items}]\n')
 
     # Until a model is in, any exit restores the template files, so a rerun can start over.
     try:
         if args.target:
-            target, path = camel(args.target.rsplit("::", 1)[-1]), args.target
+            paths = args.target
+            target = camel(paths[0].rsplit("::", 1)[-1])
             if not extract.MODULE_NAME.fullmatch(target):
                 sys.exit(f"--target: {target!r} is not a Lean module name, [A-Z][A-Za-z0-9]*")
         else:
@@ -437,7 +441,9 @@ def main() -> int:
                 sys.exit(f"no candidate extracted clean and unsafe-free: pass --target "
                          f"(logs in {TRIALS.relative_to(ROOT)}/)")
             _, target, path = best
-        write(target, path)
+            paths = [path]
+        path = ", ".join(paths)
+        write(target, paths)
 
         print(f"==> library {lib}, target {target} = {path}")
         package = re.sub(r"[^A-Za-z0-9_-]", "-", name) + f"-{PACKAGE}"
@@ -472,7 +478,7 @@ def main() -> int:
     if blocked:  # lakefile's `<Lib>.*` glob needs the directory, in a clone too
         (ROOT / "libs" / lib).mkdir(exist_ok=True)
         (ROOT / "libs" / lib / ".gitkeep").touch()
-    why = ("the item `--target` named" + (", not clean yet: see step 2" if blocked else "")
+    why = ("what `--target` named" + (", not clean yet: see step 2" if blocked else "")
            if args.target else "a smoke test: the simplest item that extracts clean")
     fields = {"name": name, "url": url, "crate": manifest["package"]["name"], "lib": lib,
               "target": target, "path": path, "pin": pin[1][:12], "why": why}

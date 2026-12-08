@@ -20,6 +20,7 @@ class Verdict(StrEnum):
 
     CLEAN = "clean"  # Lean emitted, both tools exit 0, no sorry
     TOOL_ERRORS = "tool-errors"  # Lean emitted, no sorry, a tool reported errors
+    LEAN_ERRORS = "lean-errors"  # Lean synced, `lake build` rejects it
     SORRY = "sorry"  # Lean emitted, some of it `sorry`
     ABORTED = "aborted"  # a tool crashed; its output may be truncated
     NO_LEAN = "no-lean"  # Aeneas produced nothing
@@ -34,6 +35,8 @@ VERDICT_HELP = {
     Verdict.CLEAN: "Lean emitted, both tools exit 0, no `sorry`",
     Verdict.TOOL_ERRORS: "Lean emitted, no `sorry`, a tool exited 1 or Charon flagged "
     "errors in the llbc",
+    Verdict.LEAN_ERRORS: "Lean synced, no `sorry`, `lake build` rejects it (checked once "
+    "`keal setup lean` has fetched Mathlib)",
     Verdict.SORRY: "Lean emitted, some of it `sorry`",
     Verdict.ABORTED: "a tool crashed (signal or any other non-zero exit)",
     Verdict.NO_LEAN: "Aeneas produced nothing",
@@ -147,12 +150,15 @@ def scan_target(out: Path, target: dict) -> dict:
         verdict = Verdict.ABORTED
     elif n_sorry:
         verdict = Verdict.SORRY
+    elif run.get("lake_rc"):
+        verdict = Verdict.LEAN_ERRORS
     elif errored or llbc_errors is not False:
         verdict = Verdict.TOOL_ERRORS
     else:
         verdict = Verdict.CLEAN
 
-    logs = [out / f"charon-{name}.log"] + ([out / f"aeneas-{name}.log"] if llbc.exists() else [])
+    logs = ([out / f"charon-{name}.log"] + ([out / f"aeneas-{name}.log"] if llbc.exists() else [])
+            + ([out / f"lake-{name}.log"] if run.get("lake_rc") is not None else []))
 
     return {
         "verdict": verdict,

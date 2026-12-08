@@ -6,7 +6,7 @@ For what failed and why, open the logs listed in section 4.
 
 ## 1. Run summary
 
-`verdict`: `clean` = Lean emitted, both tools exit 0, no `sorry`; `tool-errors` = Lean emitted, no `sorry`, a tool exited 1 or Charon flagged errors in the llbc; `sorry` = Lean emitted, some of it `sorry`; `aborted` = a tool crashed (signal or any other non-zero exit); `no-lean` = Aeneas produced nothing; `no-llbc` = Charon produced nothing; `not-run` = filtered out by --only.
+`verdict`: `clean` = Lean emitted, both tools exit 0, no `sorry`; `tool-errors` = Lean emitted, no `sorry`, a tool exited 1 or Charon flagged errors in the llbc; `lean-errors` = Lean synced, no `sorry`, `lake build` rejects it (checked once `keal setup lean` has fetched Mathlib); `sorry` = Lean emitted, some of it `sorry`; `aborted` = a tool crashed (signal or any other non-zero exit); `no-lean` = Aeneas produced nothing; `no-llbc` = Charon produced nothing; `not-run` = filtered out by --only.
 
 `Charon`, `Aeneas`: `ok` = exit 0; `errors` = exit 1 or Charon's llbc `has_errors`;
 `errors?` = flag unreadable; `not run` = no exit code; otherwise the exit code or signal.

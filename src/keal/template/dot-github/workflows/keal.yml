@@ -129,12 +129,7 @@ jobs:
           key: ${{ needs.toolchain.outputs.key }}
           fail-on-cache-miss: true
 
-      - name: Extract every target
-        run: keal extract
-
-      - name: Check the committed extraction is current
-        run: keal check extraction
-
+      # Before `keal extract`, which runs `lake build` on each model once Mathlib is in
       - name: Restore the Aeneas build
         uses: actions/cache/restore@v5
         with:
@@ -146,6 +141,12 @@ jobs:
 
       - name: Fetch Mathlib build cache
         run: keal fetch mathlib
+
+      - name: Extract every target
+        run: keal extract
+
+      - name: Check the committed extraction is current
+        run: keal check extraction
 
       - name: Build proof package
         run: lake build

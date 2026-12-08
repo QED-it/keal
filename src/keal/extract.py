@@ -249,6 +249,21 @@ def extract_one(t, out, aeneas, env):
     return {"charon_rc": crc, "aeneas_rc": arc}, note
 
 
+# The bodies of template axioms keal knows, written into a new fill in their place.
+KNOWN_FILLS = project.TEMPLATE / "dot-agent/skills/extract-post/known-fills.lean"
+
+
+def known_fills(txt: str) -> str:
+    """`txt`, a template, with each axiom that has a known fill replaced by it."""
+    for fill in KNOWN_FILLS.read_text().split("\n\n"):
+        name = re.search(r"^def (\S+)", fill, re.M)
+        at = name and re.search(rf'^@\[(?:[^]"]|"[^"]*")*\]\s*axiom {re.escape(name[1])}\s'
+                                r".*?(?=\n\n|\n?\Z)", txt, re.M | re.S)
+        if at:
+            txt = txt[:at.start()] + fill.strip() + txt[at.end():]
+    return txt
+
+
 # Generated names, such as serde's `__N`, fail nameCheck.
 LINTER_OFF = "set_option linter.style.longLine false\n"
 EXTRA_LINTER_OFF = "set_option linter.style.nameCheck false\n"
@@ -256,8 +271,8 @@ EXTRA_LINTER_OFF = "set_option linter.style.nameCheck false\n"
 
 def sync_dest(staging: Path, dest: Path):
     """Copy the generated files into libs/, turning off nameCheck in Types.lean and
-    Funs.lean. A missing fill, `*External.lean`, starts as its template's axioms; an
-    existing one is hand-written and left alone."""
+    Funs.lean. A missing fill, `*External.lean`, starts as its template's axioms, the known
+    fills in place of theirs; an existing one is hand-written and left alone."""
     copied = [n for n in gap_report.GENERATED if (staging / n).exists()]
     seeded = []
     dest.mkdir(parents=True, exist_ok=True)
@@ -270,9 +285,21 @@ def sync_dest(staging: Path, dest: Path):
         (dest / n).write_text(txt)
         fill = dest / n.replace("_Template", "")
         if fill.name != n and not fill.exists():
-            fill.write_text(txt)
+            fill.write_text(known_fills(txt))
             seeded.append(f"{fill.name} (new fill: commit it)")
     return copied + seeded
+
+
+# Present once `keal setup lean` (keal fetch mathlib) has run.
+MATHLIB_OLEANS = ".lake/packages/mathlib/.lake/build/lib/lean/Mathlib"
+
+
+def lake_build(name: str, dest: Path, out: Path, env: dict) -> int | None:
+    """`lake build` the synced model in `dest`: its exit code, None without Mathlib's oleans."""
+    if not (ROOT / MATHLIB_OLEANS).is_dir():
+        return None
+    mods = [f"{MODEL_DIR}/{name}/{f.stem}".replace("/", ".") for f in sorted(dest.glob("*.lean"))]
+    return run_tool(["lake", "build", *mods], out / f"lake-{name}.log", env, cwd=ROOT)
 
 
 def remove_generated(dest: Path):
@@ -308,6 +335,9 @@ def extract_targets(run: dict, out: Path, only: set, aeneas: list, env: dict):
         removed = remove_generated(ROOT / dest)
         if rec["verdict"] not in gap_report.HARD_BLOCKERS:
             print(f"    synced to {dest}: {', '.join(sync_dest(staging, ROOT / dest))}")
+            rc = t["run"]["lake_rc"] = lake_build(name, ROOT / dest, out, env)
+            print("    lake build: " + ("skipped, no Mathlib oleans (keal setup lean)" if rc is None
+                                       else "ok" if rc == 0 else f"FAIL, see lake-{name}.log"))
         else:
             if removed:
                 print(f"    removed old model from {dest}: {', '.join(removed)}")

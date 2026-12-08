@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from keal import __version__, bootstrap, cli, project
+from keal import __version__, bootstrap, cli, extract, project
 
 COMMANDS = list(cli.COMMANDS)
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples/pedersen"
@@ -256,7 +256,9 @@ class Pipeline(Case):
         self.assertTrue(run["host"])
         self.assertEqual(run["keal"], __version__)
         self.assertEqual(run["not_for_commit"], "--local run")
-        self.assertEqual(run["targets"][0]["run"], {"charon_rc": 0, "aeneas_rc": 0})
+        self.assertEqual(run["targets"][0]["run"],
+                         {"charon_rc": 0, "aeneas_rc": 0, "lake_rc": None})
+        self.assertIn("lake build: skipped", out)
 
         model = root / "libs/Verification/Model/Foo"
         self.assertEqual(sorted(p.name for p in model.iterdir()),
@@ -275,6 +277,35 @@ class Pipeline(Case):
         (root / "docs/gap-report.md").unlink()
         self.ok(keal("gap-report", "extractions", cwd=root))
         self.assertEqual((root / "docs/gap-report.md").read_text(), report)
+
+    def test_lake_build_rejects_a_synced_model_once_mathlib_is_in(self):
+        root = self.new_project()
+        (root / extract.MATHLIB_OLEANS).mkdir(parents=True)
+        stub = self.tmp / "bin/lake"
+        stub.parent.mkdir()
+        stub.write_text('#!/bin/sh\necho "$@"\nexit 1\n')
+        stub.chmod(0o755)
+        # A HOME without elan: the stub is the `lake` found.
+        out = self.ok(keal("extract", "--local", cwd=root, HOME=str(self.tmp),
+                           PATH=f"{stub.parent}{os.pathsep}{os.environ['PATH']}"))
+        self.assertIn("lake build: FAIL, see lake-Foo.log", out)
+        self.assertIn("build Verification.Model.Foo.Types Verification.Model.Foo.TypesExternal",
+                      (root / "extractions/lake-Foo.log").read_text())
+        report = (root / "docs/gap-report.md").read_text()
+        self.assertIn("| 0 | lean-errors |", report)
+        self.assertIn("- `Foo` (lean-errors): `charon-Foo.log`, `aeneas-Foo.log`, `lake-Foo.log`",
+                      report)
+
+    def test_a_new_fill_gets_the_known_fills(self):
+        template = ("/-- doc -/\n"
+                    '@[trait_default, rust_fun "core::ops::range::RangeBounds::contains"]\n'
+                    "axiom core.ops.range.RangeBounds.contains.default\n  {Self : Type _} :\n"
+                    "  Self → Result Bool\n\naxiom ext.T : Type\n")
+        fill = extract.known_fills(template)
+        self.assertIn("/-- doc -/\n@[trait_default", fill)
+        self.assertIn("def core.ops.range.RangeBounds.contains.default {Self T U", fill)
+        self.assertNotIn("axiom core.ops", fill)
+        self.assertTrue(fill.endswith("ok true\n\naxiom ext.T : Type\n"))
 
     def test_a_failed_charon_is_a_failed_target_not_a_failed_run(self):
         root = self.new_project()

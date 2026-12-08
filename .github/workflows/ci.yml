@@ -95,12 +95,7 @@ jobs:
           opam init --bare --disable-sandboxing -y
           keal setup toolchain
 
-      - name: Extract every target
-        run: keal extract
-
-      - name: Static checks
-        run: keal check targets extraction native-decide
-
+      # Before `keal extract`, which runs `lake build` on each model once Mathlib is in
       - name: Set up Lean environment
         uses: leanprover/lean-action@v1
         with:
@@ -115,6 +110,12 @@ jobs:
 
       - name: Fetch Mathlib build cache
         run: keal fetch mathlib
+
+      - name: Extract every target
+        run: keal extract
+
+      - name: Static checks
+        run: keal check targets extraction native-decide
 
       - name: Build proof package
         run: lake build
