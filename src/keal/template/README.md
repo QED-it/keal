@@ -245,8 +245,8 @@ fresh extraction, the `native_decide` ban and the difftests.
 ## After bootstrap
 
 `keal bootstrap` committed the project and stopped before the Lean build: `keal setup lean`
-fetches the Mathlib cache and runs `lake build`. The bootstrap target, `{{target}}`, is a smoke
-test: the simplest item that extracts clean. From there:
+fetches the Mathlib cache and runs `lake build`. The bootstrap target, `{{target}}`, is
+{{why}}. From there:
 
 1. Add the items to verify to `targets.toml`, their dependency crates opaque
    (`opaque_extra = ["<crate>::_"]`), and iterate with `keal extract --only`.

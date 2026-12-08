@@ -9,10 +9,12 @@ extracts it and commits the project. Next: `keal setup lean`.
 
 Without --target, the candidates are the crate's free, non-generic, `unsafe`-free `pub fn`s,
 simplest first. Up to 10 are extracted; the first clean one with no axioms wins, else the clean
-one with the fewest.
+one with the fewest. A --target item stays even if blocked, its gaps in the report; any other
+failure leaves the template and the pin, for a rerun.
 """
 
 import argparse
+import contextlib
 import json
 import re
 import shutil
@@ -449,20 +451,37 @@ def main() -> int:
         (ROOT / "libs" / f"{lib}.lean").write_text(ROOT_LEAN.format(lib=lib))
         run(sys.executable, "-m", "keal", "extract", stdout=None)
         model = ROOT / "libs" / lib / "Model" / target
-        if not model.is_dir():
-            sys.exit(f"{path}: no model, see {gap_report.REPORT}: pass another --target")
-    except BaseException:
+        # A target --target names stays, blocked or not: its gaps are the project's first work.
+        if not model.is_dir() and not args.target:
+            sys.exit(f"{path}: no model, see {gap_report.REPORT}")
+    except BaseException as e:
         TARGETS.write_text(bare)
         for f, text in bare_lake.items():
             f.write_text(text)
+        for f in (ROOT / "libs" / f"{lib}.lean", ROOT / gap_report.REPORT):
+            f.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):  # unless not empty
+                f.parent.rmdir()
+        logs = ", logs in extractions/" if (ROOT / "extractions").is_dir() else ""
+        note = ("not bootstrapped: the project is back to the template, the pin kept for a "
+                f"rerun{logs}")
+        if isinstance(e, SystemExit) and isinstance(e.code, str):
+            raise SystemExit(f"{e.code}\n{note}") from None
+        print(note, file=sys.stderr)
         raise
     # The template axioms as the first fills.
     for tpl in model.glob("*External_Template.lean"):
         fill = model / tpl.name.replace("_Template", "")
         if not fill.exists():
             shutil.copyfile(tpl, fill)
+    blocked = not model.is_dir()
+    if blocked:  # lakefile's `<Lib>.*` glob needs the directory, in a clone too
+        (ROOT / "libs" / lib).mkdir(exist_ok=True)
+        (ROOT / "libs" / lib / ".gitkeep").touch()
+    why = ("the item `--target` named" + (", not clean yet: see step 2" if blocked else "")
+           if args.target else "a smoke test: the simplest item that extracts clean")
     fields = {"name": name, "url": url, "crate": manifest["package"]["name"], "lib": lib,
-              "target": target, "path": path, "pin": pin[1][:12]}
+              "target": target, "path": path, "pin": pin[1][:12], "why": why}
     README.write_text(PLACEHOLDER.sub(lambda m: fields[m[1]], README.read_text()))
 
     message = f"Bootstrap {name} at {pin[1][:12]}"
@@ -471,8 +490,9 @@ def main() -> int:
     if subprocess.run(["git", "commit", "-q", "-m", message], cwd=ROOT).returncode:
         sys.exit("bootstrapped, but not committed: git add -A && git commit, then keal setup lean")
 
-    print(f"\n==> connected {name}: model in libs/{lib}/Model/{target}/, report in "
-          f"{gap_report.REPORT}\n    next: keal setup lean")
+    where = (f"{target} blocked, no model yet: its gaps in" if blocked
+             else f"model in libs/{lib}/Model/{target}/, report in")
+    print(f"\n==> connected {name}: {where} {gap_report.REPORT}\n    next: keal setup lean")
     return 0
 
 
