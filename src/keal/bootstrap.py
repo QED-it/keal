@@ -478,7 +478,13 @@ def main() -> int:
     if blocked:  # lakefile's `<Lib>.*` glob needs the directory, in a clone too
         (ROOT / "libs" / lib).mkdir(exist_ok=True)
         (ROOT / "libs" / lib / ".gitkeep").touch()
-    why = ("what `--target` named" + (", not clean yet: see step 2" if blocked else "")
+    # The report's verdict: `lake build` can still reject a synced model.
+    bind()  # the lakefile now names `lib`, and the staged model is under it
+    out = ROOT / "extractions"
+    run_target = json.loads((out / gap_report.RUN_FILE).read_text())["targets"][0]
+    verdict = gap_report.scan_target(out, run_target)["verdict"]
+    clean = verdict == gap_report.Verdict.CLEAN
+    why = ("what `--target` named" + ("" if clean else ", not clean yet: see step 2")
            if args.target else "a smoke test: the simplest item that extracts clean")
     fields = {"name": name, "url": url, "crate": manifest["package"]["name"], "lib": lib,
               "target": target, "path": path, "pin": pin[1][:12], "why": why}
@@ -491,7 +497,8 @@ def main() -> int:
         sys.exit("bootstrapped, but not committed: git add -A && git commit, then keal setup lean")
 
     where = (f"{target} blocked, no model yet: its gaps in" if blocked
-             else f"model in libs/{lib}/Model/{target}/, report in")
+             else f"model in libs/{lib}/Model/{target}/, report in" if clean
+             else f"model in libs/{lib}/Model/{target}/, {verdict}: its gaps in")
     print(f"\n==> connected {name}: {where} {gap_report.REPORT}\n    next: keal setup lean")
     return 0
 

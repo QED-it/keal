@@ -288,7 +288,7 @@ class Pipeline(Case):
         # A HOME without elan: the stub is the `lake` found.
         out = self.ok(keal("extract", "--local", cwd=root, HOME=str(self.tmp),
                            PATH=f"{stub.parent}{os.pathsep}{os.environ['PATH']}"))
-        self.assertIn("lake build: FAIL, see lake-Foo.log", out)
+        self.assertIn("lake build: FAIL lean-errors: see lake-Foo.log", out)
         self.assertIn("build Verification.Model.Foo.Types Verification.Model.Foo.TypesExternal",
                       (root / "extractions/lake-Foo.log").read_text())
         report = (root / "docs/gap-report.md").read_text()

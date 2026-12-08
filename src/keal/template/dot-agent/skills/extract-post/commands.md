@@ -29,7 +29,9 @@ grep "because of previous error" extractions/aeneas-$T.log
 
 No such line when Aeneas emitted the body and `lake build` rejects it (an Aeneas bug, the
 target `lean-errors`): `Gap:` is then the generated Lean `def` names the errors are in,
-comma-separated.
+comma-separated. A rejected `lift (f ...)`, `f` in Aeneas's library, takes no patch: Charon
+translated `f`, so Aeneas took it as infallible. Make it opaque in `targets.toml`, as the
+template does `RangeInclusive::new`.
 
 ## Write the patch
 
@@ -94,5 +96,6 @@ is the heading's `Axioms:` line.
 
 The template `targets.toml` makes some `core` defaults opaque. Their fills, `core`'s bodies, are
 in [known-fills.lean](known-fills.lean): `keal extract` writes them into a new `FunsExternal.lean`
-in place of their axioms. Copy them by hand into a fill seeded before.
+in place of their axioms. Copy them by hand into a fill seeded before. `RangeInclusive::new`,
+opaque there too, needs none: Aeneas's library defines it.
 

@@ -256,7 +256,7 @@ fetches the Mathlib cache and runs `lake build`. The bootstrap target, `{{target
    preferred over post (Lean): the `extract-pre` and `extract-post` skills (`.agent/skills/`).
    `clean` is the tools' verdict. Once `keal setup lean` has fetched Mathlib, `keal extract`
    also runs `lake build` on each synced model: one it rejects (an Aeneas bug) is
-   `lean-errors`, a gap for a post-patch too.
+   `lean-errors`, a gap too: a post-patch, or `opaque` for a call into Aeneas's library.
 3. Replace the template axioms in the `*External.lean` fills with Lean definitions where
    possible (the `extract-post` skill); the rest stay trusted.
 4. Write proofs in `libs/{{lib}}/` beside `Model/`, each listed as a `proves` entry of its

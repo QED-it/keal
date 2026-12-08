@@ -336,8 +336,9 @@ def extract_targets(run: dict, out: Path, only: set, aeneas: list, env: dict):
         if rec["verdict"] not in gap_report.HARD_BLOCKERS:
             print(f"    synced to {dest}: {', '.join(sync_dest(staging, ROOT / dest))}")
             rc = t["run"]["lake_rc"] = lake_build(name, ROOT / dest, out, env)
-            print("    lake build: " + ("skipped, no Mathlib oleans (keal setup lean)" if rc is None
-                                       else "ok" if rc == 0 else f"FAIL, see lake-{name}.log"))
+            print("    lake build: " + (
+                "skipped, no Mathlib oleans (keal setup lean)" if rc is None else "ok" if rc == 0
+                else f"FAIL {gap_report.Verdict.LEAN_ERRORS}: see lake-{name}.log"))
         else:
             if removed:
                 print(f"    removed old model from {dest}: {', '.join(removed)}")
