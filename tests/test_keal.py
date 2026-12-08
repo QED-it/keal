@@ -238,6 +238,13 @@ class Pipeline(Case):
         self.assertEqual(p.returncode, 1)
         self.assertIn("libs/P.lean:1", p.stdout)
 
+    def test_check_notes_blocked_targets_but_passes(self):
+        root = self.new_project()
+        out = self.ok(keal("check", "targets", cwd=root))
+        self.assertIn("blocked target(s), no model: Foo", out)
+        (root / "libs/Verification/Model/Foo").mkdir(parents=True)
+        self.assertNotIn("blocked", self.ok(keal("check", "targets", cwd=root)))
+
     def test_extract_records_the_run_and_syncs_the_model(self):
         root = self.new_project()
         out = self.ok(keal("extract", "--local", cwd=root, RUSTFLAGS="--cfg x"))

@@ -240,7 +240,8 @@ and fails if the committed report or `libs/` differ from it, and on a failure up
 CI (`.github/workflows/keal.yml`) installs `keal`, builds Charon + Aeneas, extracts every target
 and runs `lake build`, on every pull request and every push to `main`. Its checks are `keal
 check`, which runs the same way locally: `targets.toml`, `libs/` and the gap report against a
-fresh extraction, the `native_decide` ban and the difftests.
+fresh extraction, the `native_decide` ban and the difftests. They check that the model is
+current, not complete: a blocked target passes with a note; the gap report lists what is missing.
 
 ## After bootstrap
 

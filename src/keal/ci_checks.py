@@ -84,6 +84,16 @@ def difftest() -> bool:
     return passed
 
 
+def blocked() -> list[str]:
+    """The targets with no model in libs/, as the gap report's hard blockers."""
+    try:
+        ts = tomllib.loads((ROOT / "targets.toml").read_text()).get("target", [])
+    except (OSError, tomllib.TOMLDecodeError):  # the targets check says why
+        return []
+    models = ROOT / "libs" / gap_report.MODEL_DIR
+    return [t["name"] for t in ts if not (models / t["name"]).is_dir()]
+
+
 # In run order.
 CHECKS = {
     "targets": targets,
@@ -115,6 +125,9 @@ def main() -> int:
         print(f"==> {name}")
         if not CHECKS[name]():
             sys.exit(f"{name} failed")
+    if names := blocked():  # not a failure: the gap report tracks them
+        print(f"note: {len(names)} blocked target(s), no model: {', '.join(names)} "
+              f"({gap_report.REPORT})")
     print("all checks passed")
     return 0
 
