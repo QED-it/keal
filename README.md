@@ -121,8 +121,8 @@ commits the project. `keal setup lean` builds the Lean side: the Mathlib cache, 
 build`. `--help` says how the target is picked.
 
 **Next: [After bootstrap →](src/keal/template/README.md#after-bootstrap)**, or the
-[tutorial](examples/pedersen/README.md): a small, complete project read step by step, from the
-first extraction to a proof and a differential test.
+[tutorial](examples/ml-kem-compress/README.md): a small, complete project read step by step,
+from the first extraction to proofs against the standard.
 
 ## The `keal` command
 
@@ -173,9 +173,9 @@ git clone -q . ../NAME-clone && cd ../NAME-clone && link && keal setup && keal c
 scratch/.toolchain` and re-run the first line. Without `link`, a project builds its own
 toolchain and Mathlib, as a user's does: the run to make before a release.
 
-[examples/pedersen/](examples/pedersen/) is a real project, the tutorial's. CI runs it end to
-end with the real toolchain, so it is also the place to try a change on: `keal setup` there
-once, then `keal extract` and `keal check`.
+[examples/ml-kem-compress/](examples/ml-kem-compress/) is a real project, the tutorial's. CI
+runs it end to end with the real toolchain, so it is also the place to try a change on: `keal
+setup` there once, then `keal extract` and `keal check`.
 
 A release is a version and its tag: set `__version__` in `src/keal/__init__.py` and
 `keal_version` in the example's `targets.toml` (a test holds the two together), commit, then

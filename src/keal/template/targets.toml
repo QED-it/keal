@@ -24,10 +24,10 @@
 #
 # EXAMPLE
 #   [[target]]
-#   name = "Pedersen"
-#   start_from = ["crate::encryption::pedersen"]
-#   opaque_extra = ["curve25519_dalek::_"]
-#   proves = [{ theorem = "binding", item = "PedersenCommitment" }]
+#   name = "Compress"
+#   start_from = ["crate::hazardous::kem::ml_kem::internal::fe::FieldElement::compress"]
+#   opaque_extra = ["subtle::_"]
+#   proves = [{ theorem = "Orion.Proof.compress_spec", item = "FieldElement::compress" }]
 
 keal_version = ""
 

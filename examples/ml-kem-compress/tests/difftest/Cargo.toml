@@ -15,12 +15,3 @@ edition = "2021"
 path = "lib.rs"
 
 [workspace]
-
-[[bin]]
-name = "curve"
-path = "curve/main.rs"
-
-[dependencies]
-curve25519-dalek = "4"
-num-bigint = "=0.4.8"
-solana-zk-sdk = { path = "../../vendor/zk-elgamal-proof/zk-sdk" }

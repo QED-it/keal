@@ -68,7 +68,7 @@ jobs:
     timeout-minutes: 120
     defaults:
       run:
-        working-directory: examples/pedersen
+        working-directory: examples/ml-kem-compress
     steps:
       - uses: actions/checkout@v5
 
@@ -84,10 +84,10 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            examples/pedersen/vendor/charon/bin
-            examples/pedersen/vendor/aeneas/bin
-            examples/pedersen/vendor/aeneas/backends/lean/.lake
-          key: example-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/pedersen/repos.lock', 'examples/pedersen/lean-toolchain', 'examples/pedersen/lake-manifest.json', 'src/keal/sh/setup.sh') }}
+            examples/ml-kem-compress/vendor/charon/bin
+            examples/ml-kem-compress/vendor/aeneas/bin
+            examples/ml-kem-compress/vendor/aeneas/backends/lean/.lake
+          key: example-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/ml-kem-compress/repos.lock', 'examples/ml-kem-compress/lean-toolchain', 'examples/ml-kem-compress/lake-manifest.json', 'src/keal/sh/setup.sh') }}
 
       - name: Build Charon and Aeneas, unless cached
         run: |
@@ -99,7 +99,7 @@ jobs:
       - name: Set up Lean environment
         uses: leanprover/lean-action@v1
         with:
-          lake-package-directory: examples/pedersen
+          lake-package-directory: examples/ml-kem-compress
           auto-config: false
           build: false
           test: false
@@ -129,9 +129,9 @@ jobs:
         with:
           name: extraction-diagnostics
           path: |
-            examples/pedersen/extractions/**
-            examples/pedersen/docs/gap-report.md
-            !examples/pedersen/extractions/**/*.llbc
-            !examples/pedersen/extractions/**/*.olean
+            examples/ml-kem-compress/extractions/**
+            examples/ml-kem-compress/docs/gap-report.md
+            !examples/ml-kem-compress/extractions/**/*.llbc
+            !examples/ml-kem-compress/extractions/**/*.olean
           retention-days: 4
           if-no-files-found: ignore

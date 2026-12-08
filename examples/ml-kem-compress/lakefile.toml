@@ -1,5 +1,6 @@
-name = "keal-example"
-defaultTargets = ["ZkSdk"]
+# `keal bootstrap` renames the package and the library.
+name = "orion-verification"
+defaultTargets = ["Orion"]
 
 [[require]]
 name = "aeneas"
@@ -7,9 +8,9 @@ path = "vendor/aeneas/backends/lean"
 
 # `.*` builds the root and every submodule, the models included.
 [[lean_lib]]
-name = "ZkSdk"
+name = "Orion"
 srcDir = "libs"
-globs = ["ZkSdk.*"]
+globs = ["Orion.*"]
 leanOptions = { autoImplicit = false }
 # Aeneas emits non-module files.
 allowNonModules = true

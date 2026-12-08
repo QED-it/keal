@@ -19,7 +19,7 @@ number applied to the target's Lean (listed in section 5).
 
 | Target | Charon | Aeneas | sorry | Axioms | Gaps filled | Post-patches | Verdict |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| `PedersenSlice` | ok | ok | 0 | 0 | 2/2 | 0 | clean |
+| `Compress` | ok | ok | 0 | 0 | 1/1 | 0 | clean |
 
 ## 2. Theorem coverage
 
@@ -28,8 +28,8 @@ names was translated - the second half is not checked here.
 
 | Theorem | Target | Verdict | Item |
 | --- | --- | --- | --- |
-
-No `proves` mapping yet: `PedersenSlice`.
+| Orion.Proof.compress_spec | `Compress` | clean | FieldElement::compress |
+| Orion.Proof.decompress_spec | `Compress` | clean | FieldElement::decompress |
 
 ## 3. Trusted surface
 
@@ -38,7 +38,7 @@ which is worth a look. A target with no fill yet counts the one `keal extract` s
 the template, the known fills in. A fill's definitions can rest on axioms elsewhere in
 `libs/`: `#print axioms` of a theorem is all it assumes.
 
-`all` = every target with Lean: `PedersenSlice`.
+`all` = every target with Lean: `Compress`.
 
 _None in the fills or the generated Lean._
 
@@ -46,10 +46,9 @@ Gaps: the `axiom`s of `*External_Template.lean`, what Aeneas left outside the mo
 A fill closes one with a definition (the `extract-post` skill), or keeps it, trusted;
 `missing`: the fill has neither, and `lake build` fails.
 
-- `curve25519_dalek.ristretto.RistrettoPoint` (TypesExternal_Template.lean) - filled for all
-- `curve25519_dalek.scalar.Scalar` (TypesExternal_Template.lean) - filled for all
+- `core.ops.range.RangeInclusive.contains` (FunsExternal_Template.lean) - filled for all
 
-**2 gap(s), 2 filled for all.**
+**1 gap(s), 1 filled for all.**
 
 ## 4. Where to look
 
@@ -60,5 +59,5 @@ _Nothing: every target that ran is clean._
 Pre-patches change the source before Charon. Post-patches change the generated
 Lean before it is scanned.
 
-_None._
+- pre `orion`: `00-cargo-lock.patch` fixes the missing Cargo.lock, which `cargo --locked` needs (bootstrap.py, 2026-12-09)
 

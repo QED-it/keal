@@ -15,7 +15,7 @@ from pathlib import Path
 from keal import __version__, bootstrap, cli, extract, gap_report, project
 
 COMMANDS = list(cli.COMMANDS)
-EXAMPLE = Path(__file__).resolve().parent.parent / "examples/pedersen"
+EXAMPLE = Path(__file__).resolve().parent.parent / "examples/ml-kem-compress"
 
 # A source repo and one target.
 LOCK_LINE = "src https://example.invalid/src 0000000000000000000000000000000000000000\n"
@@ -335,14 +335,18 @@ class Pipeline(Case):
 @unittest.skipUnless(EXAMPLE.is_dir(), "no examples/ beside the tests")
 class Example(Case):
     def test_it_is_a_project_at_this_version(self):
-        self.assertIn("PedersenSlice", self.ok(keal("extract", "--dry-run", cwd=EXAMPLE)))
+        self.assertIn("Compress", self.ok(keal("extract", "--dry-run", cwd=EXAMPLE)))
 
     def test_its_toolchain_files_are_the_templates(self):
         template = {rel.as_posix(): src for src, rel in project.template_files()}
-        for rel in ("lean-toolchain", "lake-manifest.json", ".gitignore",
-                    "tests/difftest/DiffTest.lean", "tests/difftest/lib.rs"):
+        for rel in ("lean-toolchain", ".gitignore", "tests/difftest/DiffTest.lean",
+                    "tests/difftest/lib.rs", "tests/difftest/Cargo.toml"):
             with self.subTest(rel):
                 self.assertEqual((EXAMPLE / rel).read_text(), template[rel].read_text())
+        # The manifest's pins; bootstrap renames the package.
+        manifest = [json.loads(p.read_text()) for p in (EXAMPLE / "lake-manifest.json",
+                                                         template["lake-manifest.json"])]
+        self.assertEqual(*(m["packages"] for m in manifest))
         # The template's pins, then the example's source.
         self.assertTrue((EXAMPLE / "repos.lock").read_text()
                         .startswith(template["repos.lock"].read_text()))
