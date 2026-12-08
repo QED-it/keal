@@ -260,7 +260,7 @@ fetches the Mathlib cache and runs `lake build`. The bootstrap target, `{{target
 3. Replace the template axioms in the `*External.lean` fills with Lean definitions where
    possible (the `extract-post` skill); the rest stay trusted.
 4. Write proofs in `libs/{{lib}}/` beside `Model/`, each listed as a `proves` entry of its
-   target.
+   target. A new Mathlib import needs `keal fetch mathlib`.
 5. Add difftests in `tests/difftest/`: a fill or the model against the Rust on the same inputs.
 6. Run `keal check` before each push.
 7. To bump the source: its new commit in `repos.lock`, `rm -rf vendor/{{name}}`, then

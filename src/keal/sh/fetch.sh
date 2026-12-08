@@ -49,8 +49,9 @@ fetch_repos() {
   done < "$ROOT/repos.lock"
 }
 
+# The project's Lean files, untracked ones too: a new proof's imports count before its commit.
 lean_sources() {
-  git -C "$ROOT" ls-files '*.lean' | while IFS= read -r file; do
+  git -C "$ROOT" ls-files --cached --others --exclude-standard '*.lean' | while IFS= read -r file; do
     printf '%s\n' "$ROOT/$file"
   done
   find "$AENEAS_LEAN" -name .lake -prune -o -name '*.lean' -type f -print
