@@ -438,8 +438,9 @@ def main() -> int:
         package = re.sub(r"[^A-Za-z0-9_-]", "-", name) + f"-{PACKAGE}"
         LAKEFILE.write_text(LAKEFILE.read_text().replace(f'"{gap_report.LIB}', f'"{lib}')
                             .replace(f'name = "{PACKAGE}"', f'name = "{package}"', 1))
+        # The manifest holds a Lean Name: `-` needs «», as Lake writes it.
         MANIFEST.write_text(MANIFEST.read_text().replace(f'"name": "{PACKAGE}"',
-                                                         f'"name": "{package}"', 1))
+                                                         f'"name": "«{package}»"', 1))
         (ROOT / "libs").mkdir(exist_ok=True)
         (ROOT / "libs" / f"{lib}.lean").write_text(ROOT_LEAN.format(lib=lib))
         run(sys.executable, "-m", "keal", "extract", stdout=None)
