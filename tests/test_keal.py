@@ -191,6 +191,28 @@ class Bootstrap(Case):
         self.assertIn(f"inside the git repo at {self.tmp}", p.stderr)
         self.assertEqual(list(sub.iterdir()), [])
 
+    def test_starts_in_a_directory_the_enclosing_repo_ignores(self):
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
+        (self.tmp / ".gitignore").write_text("/scratch/\n")
+        sub = self.tmp / "scratch"
+        sub.mkdir()
+        self.assertIn("toolchain repo", keal("bootstrap", "someone/aeneas", cwd=sub).stderr)
+        self.assertTrue((sub / ".git").is_dir())
+
+    def test_fetch_fills_a_symlink_to_an_empty_dir(self):
+        src, root, shared = self.tmp / "src", self.tmp / "proj", self.tmp / "shared"
+        git = ["git", "-C", str(src), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q", str(src)], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "c"], check=True)
+        sha = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout
+        shared.mkdir()
+        (root / "vendor").mkdir(parents=True)
+        (root / "vendor/src").symlink_to(shared)
+        (root / "repos.lock").write_text(f"src file://{src} {sha}")
+        self.ok(subprocess.run(project.sh("fetch.sh", "repos"), capture_output=True, text=True,
+                               env=os.environ | {"KEAL_ROOT": str(root)}))
+        self.assertTrue((shared / ".git").is_dir())
+
     def test_workspace_members_expand_globs(self):
         for d in ("a", "crates/b", "crates/c", "crates/old", "crates/docs"):
             (self.tmp / d).mkdir(parents=True)

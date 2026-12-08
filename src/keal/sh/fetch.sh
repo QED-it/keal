@@ -31,7 +31,8 @@ fetch_repos() {
   while read -r name url sha; do
     case "$name" in "" | \#*) continue ;; esac
     dir="$VENDOR/$name"
-    if [ ! -e "$dir" ]; then
+    # Empty counts as missing: a symlink to an empty shared dir, as in keal's dev flow.
+    if [ ! -e "$dir" ] || [ -z "$(ls -A "$dir")" ]; then
       echo "fetch $name @ $sha"
       git init -q "$dir"
       git -C "$dir" remote add origin "$url"

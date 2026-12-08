@@ -154,23 +154,22 @@ uvx --from 'ruff==0.16.7' ruff check src tests      # the lint CI runs
 ```
 
 The tests stub Charon and Aeneas, so a change to the pipeline itself is also tested end to end,
-with a clean bootstrap in a scratch directory outside the checkout:
+with a clean bootstrap in a scratch project. Scratch projects go in `scratch/`, which git
+ignores, so bootstrap starts them there. Their `vendor/` symlinks share one toolchain,
+`scratch/.toolchain/`:
 
 ```sh
-mkdir ../keal-scratch && cd ../keal-scratch
+mkdir -p scratch/.toolchain/charon scratch/.toolchain/aeneas    # once, empty
+mkdir -p scratch/NAME/vendor && cd scratch/NAME                 # one per test
+ln -s ../../.toolchain/charon ../../.toolchain/aeneas vendor/
 keal bootstrap OWNER/REPO                           # e.g. jedisct1/rust-ed25519-compact
 keal setup lean
 ```
 
-The first bootstrap there builds Charon and Aeneas into `vendor/`, and `keal setup lean` the
-Aeneas Lean library beside them and Mathlib into `.lake/`. To reuse them for the next test,
-move them to the same places in a new scratch directory and bootstrap there:
-
-```sh
-mkdir -p ../keal-scratch-2/vendor && mv vendor/charon vendor/aeneas ../keal-scratch-2/vendor/
-mv .lake ../keal-scratch-2/
-cd ../keal-scratch-2 && keal bootstrap OWNER/REPO
-```
+The first bootstrap builds Charon and Aeneas into `scratch/.toolchain/`, and the first `keal
+setup lean` the Aeneas Lean library there; the next projects reuse both. Run one setup at a
+time. `rm -rf scratch/NAME` deletes a test; after a toolchain pin bump, `rm -rf
+scratch/.toolchain` and re-run the first line.
 
 [examples/pedersen/](examples/pedersen/) is a real project, the tutorial's. CI runs it end to
 end with the real toolchain, so it is also the place to try a change on: `keal setup` there

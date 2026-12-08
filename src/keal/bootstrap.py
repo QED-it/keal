@@ -312,6 +312,10 @@ def start_project() -> None:
         sys.exit(f"inside the Keal project at {found}: a new project starts in an empty "
                  f"directory outside it")
     top = git_top(here)
+    # A directory the repo ignores is outside it, as keal's own scratch/ is.
+    if top and top != here and not subprocess.run(["git", "check-ignore", "-q", here],
+                                                  cwd=top).returncode:
+        top = None
     if top and top != here:
         sys.exit(f"inside the git repo at {top}: start the project in an empty directory "
                  f"outside it")

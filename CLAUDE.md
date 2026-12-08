@@ -22,7 +22,7 @@ python -m unittest discover tests
 ```
 
 The tests need no toolchain. A change to the pipeline itself is tested end to end in
-`examples/pedersen/`, or with a bootstrap in a scratch directory outside this repo: README
+`examples/pedersen/`, or with a bootstrap in a scratch project in `scratch/`: README
 "Developing Keal".
 
 ## Code

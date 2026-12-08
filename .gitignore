@@ -13,3 +13,6 @@ __pycache__/
 
 # ruff's cache
 .ruff_cache/
+
+# Scratch projects and their shared toolchain: README "Developing Keal"
+/scratch/
