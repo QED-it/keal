@@ -274,9 +274,11 @@ class Pipeline(Case):
         self.assertIn("- `ext.T` (TypesExternal.lean) - needed by all", report)
         self.assertIn("- `ext.T` (TypesExternal_Template.lean) - trusted for all", report)
         # A fill is hand-written: a re-run leaves it alone, and the report reads it.
-        (model / "TypesExternal.lean").write_text("-- filled\n")
-        self.ok(keal("extract", "--local", cwd=root))
-        self.assertEqual((model / "TypesExternal.lean").read_text(), "-- filled\n")
+        fill = "namespace ext\ndef T : Type := Nat\nend ext\n"
+        (model / "TypesExternal.lean").write_text(fill)
+        out = self.ok(keal("extract", "--local", cwd=root))
+        self.assertIn("0 axiom(s), 1/1 gap(s) filled", out)
+        self.assertEqual((model / "TypesExternal.lean").read_text(), fill)
         self.assertIn("linter.style.nameCheck", (model / "Types.lean").read_text())
         self.assertIn("$ cd ", (root / "extractions/charon-Foo.log").read_text())
 
@@ -286,6 +288,12 @@ class Pipeline(Case):
         (root / "docs/gap-report.md").unlink()
         self.ok(keal("gap-report", "extractions", cwd=root))
         self.assertEqual((root / "docs/gap-report.md").read_text(), report)
+        # Neither defined nor an axiom: missing, not filled.
+        (model / "TypesExternal.lean").write_text("-- T: to do\n")
+        self.ok(keal("gap-report", "extractions", cwd=root))
+        report = (root / "docs/gap-report.md").read_text()
+        self.assertIn("| `Foo` | ok | ok | 0 | 0 | 0/1 | 0 | clean |", report)
+        self.assertIn("- `ext.T` (TypesExternal_Template.lean) - missing for all", report)
 
     def test_lake_build_rejects_a_synced_model_once_mathlib_is_in(self):
         root = self.new_project()

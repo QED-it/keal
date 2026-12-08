@@ -67,6 +67,15 @@ RUN_FILE = "run.json"
 LEAN_COMMENT = re.compile(r"/-.*?-/|--[^\n]*", re.DOTALL)
 SORRY = re.compile(r"\bsorry\b")
 AXIOM = re.compile(r"(?<![\w.])axiom\s+([^\s:({\[]+)")
+DEFINED = re.compile(
+    r"(?<![\w.])(?:def|abbrev|opaque|structure|inductive|class|theorem)\s+([^\s:({\[]+)")
+# A gap per fill: defined there, kept as an axiom, or neither (lake build then fails).
+FILLED, TRUSTED, MISSING = "filled", "trusted", "missing"
+
+
+def declares(names: set, name: str) -> bool:
+    """Whether `names` has `name`, maybe declared inside its namespace."""
+    return any(name == n or name.endswith("." + n) for n in names)
 
 
 # The bodies of template axioms keal knows, written into a new fill in their place.
@@ -149,11 +158,14 @@ def scan_target(out: Path, target: dict) -> dict:
             n_sorry += len(SORRY.findall(code))
             axioms |= {(a, f.name) for a in AXIOM.findall(code)}
             continue
-        gaps |= {(a, f.name) for a in AXIOM.findall(code)}
         # The fill in libs/, else the one `keal extract` starts it as.
         fill = ROOT / target["dest"] / f.name.replace("_Template", "")
-        text = fill.read_text(errors="replace") if fill.is_file() else known_fills(text)
-        axioms |= {(a, fill.name) for a in AXIOM.findall(LEAN_COMMENT.sub("", text))}
+        fill_code = LEAN_COMMENT.sub(
+            "", fill.read_text(errors="replace") if fill.is_file() else known_fills(text))
+        kept, defined = set(AXIOM.findall(fill_code)), set(DEFINED.findall(fill_code))
+        axioms |= {(a, fill.name) for a in kept}
+        gaps |= {(a, f.name, TRUSTED if declares(kept, a) else FILLED if declares(defined, a)
+                  else MISSING) for a in AXIOM.findall(code)}
 
     rcs = {"Charon": run["charon_rc"], "Aeneas": run["aeneas_rc"]}
     crashed = [f"{t} {describe_rc(rc)}" for t, rc in rcs.items() if rc not in (None, 0, ERROR_EXIT)]
@@ -225,9 +237,8 @@ def main(out_dir=None) -> int:
     run = json.loads((out / RUN_FILE).read_text())
     targets = run["targets"]
     recs = {t["name"]: scan_target(out, t) for t in targets}
-    for r in recs.values():  # a gap the fill no longer has as an axiom
-        trusted = {a for a, _ in r["axioms"]}
-        r["filled"] = {g for g in r["gaps"] if g[0] not in trusted}
+    for r in recs.values():
+        r["n_filled"] = sum(state == FILLED for _, _, state in r["gaps"])
 
     L = []
     w = L.append
@@ -258,7 +269,7 @@ def main(out_dir=None) -> int:
     w("| --- | --- | --- | ---: | ---: | ---: | ---: | --- |")
     for n, r in recs.items():
         w(f"| `{n}` | {r['charon']} | {r['aeneas']} | {r['n_sorry']} | {len(r['axioms'])} | "
-          f"{len(r['filled'])}/{len(r['gaps'])} | {len(r['patched'])} | {r['verdict']} |")
+          f"{r['n_filled']}/{len(r['gaps'])} | {len(r['patched'])} | {r['verdict']} |")
     w("")
     blocked = [n for n, r in recs.items() if r["verdict"] in HARD_BLOCKERS]
     if blocked:
@@ -288,12 +299,12 @@ def main(out_dir=None) -> int:
     w("the template, the known fills in. A fill's definitions can rest on axioms elsewhere in")
     w("`libs/`: `#print axioms` of a theorem is all it assumes.")
     w("")
-    users, gaps = defaultdict(set), defaultdict(lambda: (set(), set()))
+    users, gaps = defaultdict(set), defaultdict(lambda: defaultdict(set))
     for n, r in recs.items():
         for a, f in r["axioms"]:
             users[(a, f)].add(n)
-        for g in r["gaps"]:
-            gaps[g][g not in r["filled"]].add(n)
+        for a, f, state in r["gaps"]:
+            gaps[(a, f)][state].add(n)
     with_lean = {n for n, r in recs.items() if r["lean_files"]}
 
     def names(ns):
@@ -314,12 +325,13 @@ def main(out_dir=None) -> int:
         w("_None in the fills or the generated Lean._")
     w("")
     w("Gaps: the `axiom`s of `*External_Template.lean`, what Aeneas left outside the model.")
-    w("A fill closes one with a definition (the `extract-post` skill), or keeps it, trusted.")
+    w("A fill closes one with a definition (the `extract-post` skill), or keeps it, trusted;")
+    w("`missing`: the fill has neither, and `lake build` fails.")
     w("")
-    for (a, f), (filled, kept) in sorted(gaps.items()):
-        how = [f"{k} for {names(ns)}" for k, ns in (("filled", filled), ("trusted", kept)) if ns]
+    for (a, f), by in sorted(gaps.items()):
+        how = [f"{k} for {names(by[k])}" for k in (FILLED, TRUSTED, MISSING) if by[k]]
         w(f"- `{a}` ({f}) - {'; '.join(how)}")
-    n_filled = sum(not kept for filled, kept in gaps.values())
+    n_filled = sum(not by[TRUSTED] and not by[MISSING] for by in gaps.values())
     w("")
     w(f"**{len(gaps)} gap(s), {n_filled} filled for all.**" if gaps else "_No gap._")
     w("")

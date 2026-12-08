@@ -43,7 +43,8 @@ the template, the known fills in. A fill's definitions can rest on axioms elsewh
 _None in the fills or the generated Lean._
 
 Gaps: the `axiom`s of `*External_Template.lean`, what Aeneas left outside the model.
-A fill closes one with a definition (the `extract-post` skill), or keeps it, trusted.
+A fill closes one with a definition (the `extract-post` skill), or keeps it, trusted;
+`missing`: the fill has neither, and `lake build` fails.
 
 - `curve25519_dalek.ristretto.RistrettoPoint` (TypesExternal_Template.lean) - filled for all
 - `curve25519_dalek.scalar.Scalar` (TypesExternal_Template.lean) - filled for all
