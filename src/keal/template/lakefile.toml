@@ -1,4 +1,4 @@
-# `keal bootstrap` renames the package and the library.
+# Named by `keal bootstrap`: the package after the source repo, the library after the crate.
 name = "verification"
 defaultTargets = ["Verification"]
 
