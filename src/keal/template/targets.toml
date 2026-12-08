@@ -37,11 +37,13 @@ features = []
 [defaults]
 # Add the source's dependencies here as `<crate>::_`.
 opaque = ["core::_", "alloc::_", "std::_",
-          # `(a..b).contains(&x)`, common in debug_assert!: Aeneas cannot expand their `Bound`.
-          # Their fills: the extract-post skill.
+          # `(a..b).contains(&x)`, `(a..=b)`, common in debug_assert!, and through `RangeBounds`,
+          # whose `Bound` Aeneas cannot expand. Their fills and `step` lemmas: the extract-post
+          # skill. `_`: no pattern names an inherent impl.
+          "core::ops::range::_::contains",
           "core::ops::range::RangeBounds::contains", "core::ops::range::RangeBounds::is_empty",
           # `(a..=b)`: Aeneas's library has `RangeInclusive::new`, bound only when opaque;
-          # translated, `lake build` rejects its call. `_`: no pattern names an inherent impl.
+          # translated, `lake build` rejects its call.
           "core::ops::range::_::new"]
 # Types the code builds or matches on: Aeneas fails without them.
 include = ["core::option::Option", "core::result::Result", "core::ops::range::_",

@@ -94,8 +94,9 @@ is the heading's `Axioms:` line.
 
 ## Known fills
 
-The template `targets.toml` makes some `core` defaults opaque. Their fills, `core`'s bodies, are
-in [known-fills.lean](known-fills.lean): `keal extract` writes them into a new `FunsExternal.lean`
+The template `targets.toml` makes some `core` functions opaque. Their fills, `core`'s bodies,
+with a `step` lemma for unsigned indices after the `contains`, are in
+[known-fills.lean](known-fills.lean): `keal extract` writes them into a new `FunsExternal.lean`
 in place of their axioms. Copy them by hand into a fill seeded before. `RangeInclusive::new`,
 opaque there too, needs none: Aeneas's library defines it.
 
