@@ -31,7 +31,8 @@ Classes:
 1. Confirm the operational spec from the Rust: inputs, success, failure.
 2. Take the control copy. Then either replay the Rust call in
    `extractions/<Lib>/Model/<Target>/`, or, if this symbol is the designated boundary,
-   fill the committed `FunsExternal` / `TypesExternal` under `libs/` by hand (no patch).
+   fill the committed `FunsExternal` / `TypesExternal` under `libs/` by hand (no patch;
+   [known fills](commands.md#known-fills)).
 3. Write `patches/post/<name>.patch`, heading then diff. `--dry-run`, then re-extract
    `--only`.
 4. In `docs/gap-report.md`: section 5 lists the patch under `post`, not as
