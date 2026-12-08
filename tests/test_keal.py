@@ -260,7 +260,12 @@ class Pipeline(Case):
 
         model = root / "libs/Verification/Model/Foo"
         self.assertEqual(sorted(p.name for p in model.iterdir()),
-                         ["Types.lean", "TypesExternal_Template.lean"])
+                         ["Types.lean", "TypesExternal.lean", "TypesExternal_Template.lean"])
+        self.assertIn("TypesExternal.lean (new fill: commit it)", out)
+        # A fill is hand-written: a re-run leaves it alone.
+        (model / "TypesExternal.lean").write_text("-- filled\n")
+        self.ok(keal("extract", "--local", cwd=root))
+        self.assertEqual((model / "TypesExternal.lean").read_text(), "-- filled\n")
         self.assertIn("linter.style.nameCheck", (model / "Types.lean").read_text())
         self.assertIn("$ cd ", (root / "extractions/charon-Foo.log").read_text())
 

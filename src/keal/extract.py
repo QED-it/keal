@@ -256,8 +256,10 @@ EXTRA_LINTER_OFF = "set_option linter.style.nameCheck false\n"
 
 def sync_dest(staging: Path, dest: Path):
     """Copy the generated files into libs/, turning off nameCheck in Types.lean and
-    Funs.lean. Hand-written files are left alone."""
+    Funs.lean. A missing fill, `*External.lean`, starts as its template's axioms; an
+    existing one is hand-written and left alone."""
     copied = [n for n in gap_report.GENERATED if (staging / n).exists()]
+    seeded = []
     dest.mkdir(parents=True, exist_ok=True)
     for n in copied:
         txt = (staging / n).read_text()
@@ -266,7 +268,11 @@ def sync_dest(staging: Path, dest: Path):
                 sys.exit(f"{staging / n}: no `{LINTER_OFF.strip()}` to follow")
             txt = txt.replace(LINTER_OFF, LINTER_OFF + EXTRA_LINTER_OFF, 1)
         (dest / n).write_text(txt)
-    return copied
+        fill = dest / n.replace("_Template", "")
+        if fill.name != n and not fill.exists():
+            fill.write_text(txt)
+            seeded.append(f"{fill.name} (new fill: commit it)")
+    return copied + seeded
 
 
 def remove_generated(dest: Path):

@@ -17,7 +17,6 @@ import argparse
 import contextlib
 import json
 import re
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -469,11 +468,6 @@ def main() -> int:
             raise SystemExit(f"{e.code}\n{note}") from None
         print(note, file=sys.stderr)
         raise
-    # The template axioms as the first fills.
-    for tpl in model.glob("*External_Template.lean"):
-        fill = model / tpl.name.replace("_Template", "")
-        if not fill.exists():
-            shutil.copyfile(tpl, fill)
     blocked = not model.is_dir()
     if blocked:  # lakefile's `<Lib>.*` glob needs the directory, in a clone too
         (ROOT / "libs" / lib).mkdir(exist_ok=True)

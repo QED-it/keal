@@ -39,7 +39,8 @@ Applied to the crate `{{crate}}` of [{{name}}]({{url}}): Lean library `{{lib}}`,
   `--start-from`) with dependency crates opaque, so the cut lands at a clean type seam and each
   target's LLBC stays small enough for Aeneas.
 - **The holes come named.** Aeneas's `-split-files` emits `*External_Template.lean`, listing
-  exactly what to supply. Fills go in the committed `*External.lean` beside them.
+  exactly what to supply. Fills go in the committed `*External.lean` beside them: `keal
+  extract` starts a missing one as the template's axioms.
 - **Gaps are closed on the record.** A pre-patch rewrites the Rust before Charon, a post-patch
   the Lean after Aeneas; each names its gap on a `Gap:` line, listed in the inventory.
 
