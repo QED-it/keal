@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from keal import __version__, bootstrap, cli, extract, project
+from keal import __version__, bootstrap, cli, extract, gap_report, project
 
 COMMANDS = list(cli.COMMANDS)
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples/pedersen"
@@ -269,7 +269,11 @@ class Pipeline(Case):
         self.assertEqual(sorted(p.name for p in model.iterdir()),
                          ["Types.lean", "TypesExternal.lean", "TypesExternal_Template.lean"])
         self.assertIn("TypesExternal.lean (new fill: commit it)", out)
-        # A fill is hand-written: a re-run leaves it alone.
+        report = (root / "docs/gap-report.md").read_text()
+        self.assertIn("| `Foo` | ok | ok | 0 | 1 | 0/1 | 0 | clean |", report)
+        self.assertIn("- `ext.T` (TypesExternal.lean) - needed by all", report)
+        self.assertIn("- `ext.T` (TypesExternal_Template.lean) - trusted for all", report)
+        # A fill is hand-written: a re-run leaves it alone, and the report reads it.
         (model / "TypesExternal.lean").write_text("-- filled\n")
         self.ok(keal("extract", "--local", cwd=root))
         self.assertEqual((model / "TypesExternal.lean").read_text(), "-- filled\n")
@@ -277,8 +281,8 @@ class Pipeline(Case):
         self.assertIn("$ cd ", (root / "extractions/charon-Foo.log").read_text())
 
         report = (root / "docs/gap-report.md").read_text()
-        self.assertIn("| `Foo` | ok | ok | 0 | 1 | 0 | clean |", report)
-        self.assertIn("`ext.T` (TypesExternal_Template.lean)", report)
+        self.assertIn("| `Foo` | ok | ok | 0 | 0 | 1/1 | 0 | clean |", report)
+        self.assertIn("- `ext.T` (TypesExternal_Template.lean) - filled for all", report)
         (root / "docs/gap-report.md").unlink()
         self.ok(keal("gap-report", "extractions", cwd=root))
         self.assertEqual((root / "docs/gap-report.md").read_text(), report)
@@ -306,7 +310,7 @@ class Pipeline(Case):
                     '@[trait_default, rust_fun "core::ops::range::RangeBounds::contains"]\n'
                     "axiom core.ops.range.RangeBounds.contains.default\n  {Self : Type _} :\n"
                     "  Self → Result Bool\n\naxiom ext.T : Type\n")
-        fill = extract.known_fills(template)
+        fill = gap_report.known_fills(template)
         self.assertIn("/-- doc -/\n@[trait_default", fill)
         self.assertIn("def core.ops.range.RangeBounds.contains.default {Self T U", fill)
         self.assertNotIn("axiom core.ops", fill)

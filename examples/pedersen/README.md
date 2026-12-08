@@ -89,8 +89,8 @@ def curve25519_dalek.ristretto.RistrettoPoint : Type := ZkSdk.Curve.Point
 def curve25519_dalek.scalar.Scalar : Type := ZkSdk.Curve.Scalar
 ```
 
-The gap report still lists the two as axioms: it reads the generated template, the holes, not
-the fill that closes them.
+The gap report lists the two as gaps, both filled, and 0 axioms: it reads the fill's text, not
+what its definitions rest on. Those are the interface's axioms, next.
 
 **5. State what you trust.** `Spec/Curve.lean` is the interface: `Scalar` is the field
 `ZMod ell`, `Point` an abelian group and a module over it, `G` and `H` the Pedersen

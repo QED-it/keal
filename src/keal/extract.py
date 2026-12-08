@@ -249,21 +249,6 @@ def extract_one(t, out, aeneas, env):
     return {"charon_rc": crc, "aeneas_rc": arc}, note
 
 
-# The bodies of template axioms keal knows, written into a new fill in their place.
-KNOWN_FILLS = project.TEMPLATE / "dot-agent/skills/extract-post/known-fills.lean"
-
-
-def known_fills(txt: str) -> str:
-    """`txt`, a template, with each axiom that has a known fill replaced by it."""
-    for fill in KNOWN_FILLS.read_text().split("\n\n"):
-        name = re.search(r"^def (\S+)", fill, re.M)
-        at = name and re.search(rf'^@\[(?:[^]"]|"[^"]*")*\]\s*axiom {re.escape(name[1])}\s'
-                                r".*?(?=\n\n|\n?\Z)", txt, re.M | re.S)
-        if at:
-            txt = txt[:at.start()] + fill.strip() + txt[at.end():]
-    return txt
-
-
 # Generated names, such as serde's `__N`, fail nameCheck.
 LINTER_OFF = "set_option linter.style.longLine false\n"
 EXTRA_LINTER_OFF = "set_option linter.style.nameCheck false\n"
@@ -285,7 +270,7 @@ def sync_dest(staging: Path, dest: Path):
         (dest / n).write_text(txt)
         fill = dest / n.replace("_Template", "")
         if fill.name != n and not fill.exists():
-            fill.write_text(known_fills(txt))
+            fill.write_text(gap_report.known_fills(txt))
             seeded.append(f"{fill.name} (new fill: commit it)")
     return copied + seeded
 
