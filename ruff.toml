@@ -1,11 +1,7 @@
-# Lint config for scripts/*.py, the only Python in the repo. CI (.github/workflows/lean.yml)
-# and local runs read this file, so the two cannot drift.
-
-target-version = "py311"       # the README's floor; the scripts use no newer syntax
-line-length = 100              # the repo's prose wrap, not ruff's default 88
-required-version = "==0.16.7"  # a different ruff errors out instead of applying other rules
+target-version = "py311"
+line-length = 100
+required-version = "==0.16.7"
 
 [lint]
-# Explicit: ruff's default set is a moving target across releases.
-#   E,W pycodestyle   F pyflakes   I import order   UP pyupgrade   B bugbear   SIM simplify
+# E,W pycodestyle   F pyflakes   I import order   UP pyupgrade   B bugbear   SIM simplify
 select = ["E", "W", "F", "I", "UP", "B", "SIM"]

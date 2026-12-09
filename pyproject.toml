@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "keal"
+dynamic = ["version"]
+description = "Formal verification of Rust in Lean 4: Charon and Aeneas orchestrated, in a project structure that keeps the model, its gaps and the proofs on the record"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/QED-it/keal"
+
+[project.scripts]
+keal = "keal.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "keal.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+keal = ["sh/*.sh", "template/**/*"]

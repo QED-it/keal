@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Run lint and tests
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - uses: astral-sh/setup-uv@v10.1.0
+        with:
+          cache-dependency-glob: ruff.toml
+
+      - name: Lint
+        run: |
+          version="$(sed -n 's/^required-version = "\(.*\)".*/\1/p' ruff.toml)"
+          uvx --from "ruff$version" ruff check src tests
+
+      - name: Install keal
+        run: pip install .
+
+      - name: Tests
+        run: python -m unittest discover -v tests
+
+  # Required by branch protection: no test/ branch or project files merge into main
+  bare-main:
+    name: test/* never merges into main
+    if: (github.base_ref || github.ref_name) == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fail a test/ branch or a project at the root
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD_REF" == test/* ]]; then
+            echo "::error title=test/* never merges into main::$HEAD_REF is a tool test: close this PR; the branch's push run is its CI"
+            exit 1
+          fi
+          if [ -e targets.toml ] || [ -e repos.lock ]; then
+            echo "::error title=test/* never merges into main::a project's files at the root: a bootstrapped branch never merges into main"
+            exit 1
+          fi
+
+  # Run the example project end to end, as a project's CI does (template keal.yml)
+  example:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: examples/ml-kem-compress
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install keal, from this checkout
+        working-directory: .
+        run: pipx install .
+
+      # Before the cache restore: fetch refuses a vendor/<repo> off its pin
+      - name: Fetch pinned sources
+        run: keal fetch repos
+
+      - name: Cache the toolchain builds
+        uses: actions/cache@v5
+        with:
+          path: |
+            examples/ml-kem-compress/vendor/charon/bin
+            examples/ml-kem-compress/vendor/aeneas/bin
+            examples/ml-kem-compress/vendor/aeneas/backends/lean/.lake
+          key: example-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/ml-kem-compress/repos.lock', 'examples/ml-kem-compress/lean-toolchain', 'examples/ml-kem-compress/lake-manifest.json', 'src/keal/sh/setup.sh') }}
+
+      - name: Build Charon and Aeneas, unless cached
+        run: |
+          sudo apt-get update && sudo apt-get install -y opam
+          opam init --bare --disable-sandboxing -y
+          keal setup toolchain
+
+      # Before `keal extract`, which runs `lake build` on each model once Mathlib is in
+      - name: Set up Lean environment
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: examples/ml-kem-compress
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          check-reservoir-eligibility: false # fails on a private repo
+
+      - name: Fetch Mathlib build cache
+        run: keal fetch mathlib
+
+      - name: Extract every target
+        run: keal extract
+
+      - name: Static checks
+        run: keal check targets extraction native-decide
+
+      - name: Build proof package
+        run: lake build
+
+      - name: Differential tests
+        run: keal check difftest
+
+      - name: Upload extraction diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extraction-diagnostics
+          path: |
+            examples/ml-kem-compress/extractions/**
+            examples/ml-kem-compress/docs/gap-report.md
+            !examples/ml-kem-compress/extractions/**/*.llbc
+            !examples/ml-kem-compress/extractions/**/*.olean
+          retention-days: 4
+          if-no-files-found: ignore
