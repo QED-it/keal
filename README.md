@@ -27,11 +27,15 @@ stays true as the code moves.
 
 Keal helps you structure and extract Rust into Lean. It orchestrates
 [Charon](https://github.com/AeneasVerif/charon) and [Aeneas](https://github.com/AeneasVerif/aeneas),
-which translate Rust to Lean, and ships a project structure that acts as the backbone of a Rust
-verification project in Lean 4.
+which extract Rust to Lean, and ships a project structure that acts as the backbone of a Rust
+verification project in Lean 4. Large crates usually use some Rust that the extraction tools do
+not cover, so Keal also ships a methodology for patching what does not extract, and agent skills
+that help apply it. [Inside Keal](https://qed-it.com/services/formal-verification/keal/) gives an
+overview with diagrams.
 
-- **It translates.** Charon lowers Rust to LLBC (borrows made explicit), Aeneas turns LLBC into
-  pure Lean functions. The proofs are about the Rust source itself, not a hand-written model.
+- **It extracts.** Charon lowers Rust to LLBC (borrows made explicit), Aeneas turns LLBC into
+  pure Lean functions. The proofs are about a machine-derived Lean 4 model of the Rust source,
+  not a hand-written model.
 - **It pins.** The source, Charon, Aeneas, Lean and Mathlib are pinned by commit, so re-running
   on a new commit re-derives the model instead of inviting drift. What no file pins, the
   platform and cargo's environment above all, is
@@ -39,6 +43,18 @@ verification project in Lean 4.
 - **It names the gaps.** Whatever falls outside Aeneas's supported subset is not silently lost:
   it surfaces as a named hole in a committed inventory, `docs/gap-report.md`, and each hole is
   closed on the record, by a patch, a hand-written fill or a trusted axiom.
+- **It applies patches to what does not extract.** Keal does not write patches: it applies the
+  ones committed to the project. An extraction gap is closed by a minimal patch: a rewrite of
+  the Rust before Charon (preferred), or of the Lean after Aeneas (fallback). By the methodology,
+  each patch names the gap it closes on its `Gap:` line, which the gap report lists, and records
+  what was tried; a Rust rewrite ships tests over every branch and a mutation check. Every run
+  resets the source to its pin and re-applies every patch: one that stops applying fails the run
+  instead of drifting.
+- **It ships agent skills.** `extract-pre` and `extract-post`, in `.agent/skills/`, guide a
+  coding agent through closing one extraction gap at a time with a patch, under the same rules:
+  the same operations on all inputs, no dropped guard, no new axiom, no hand-written model
+  without your approval. They are optional and invoked explicitly. An agent's patch is reviewed
+  like anyone's, so the skills speed up extraction without lowering the bar.
 - **It records every run.** Each extraction leaves an audit trail: every Charon and Aeneas call
   with its exact command line and exit code, their full logs and the intermediate files. Anyone
   can review how the Lean was produced, and re-run any step by hand. A proof is only as good as
@@ -50,26 +66,40 @@ verification project in Lean 4.
 ## The moving pieces
 
 ```
-  repos.lock + targets.toml       the pinned source and toolchain; which items to translate
-             |
-             |  keal extract: Charon, then Aeneas, every call recorded in extractions/
-             v
-  libs/<Lib>/Model/<Target>/      the generated Lean model, and its named holes
-             +
-         your Lean                fills for the holes, specs, proofs
-             |
-             |  lake build
-             v
+  repos.lock, targets.toml        the pins (source, Charon, Aeneas); what to extract
+              |
+              |  keal extract: reset the source to its pin, apply patches/pre/,
+  +---------->|  Charon, Aeneas, apply patches/post/; every call recorded in extractions/
+  |           |
+  |           v
+  |  libs/<Lib>/Model/<Target>/   the generated Lean model
+  |  docs/gap-report.md           what did not extract, each gap by name
+  |           |
+  |           |  close one gap: by hand, or with the agent skills in .agent/skills/
+  |           |
+  |           v
+  |  patches/pre/, patches/post/  a Rust rewrite (preferred) or a Lean replay (fallback),
+  |           |                   naming its gap, with its evidence
+  |           |
+  +-----------+  review: pull request, keal check, CI
+              |
+              |  the gaps left are filled in Lean
+              v
+         your Lean                fills, specs, proofs
+              |
+              |  lake build
+              v
   kernel-checked theorems about the Rust source
 ```
 
 | Piece | What it is |
 | --- | --- |
 | `repos.lock` | the pins: the source under verification, Charon, Aeneas |
-| `targets.toml` | what to translate: one Charon + Aeneas run per target |
+| `targets.toml` | what to extract: one Charon + Aeneas run per target |
 | `patches/pre/`, `patches/post/` | rewrites of the Rust before Charon, of the Lean after Aeneas, each naming the gap it closes |
+| `.agent/skills/` | the `extract-pre` and `extract-post` agent skills: close one gap with a patch, under the rules above |
 | `libs/<Lib>/` | the Lean library: the generated model, your fills, specs and proofs |
-| `docs/gap-report.md` | the inventory of what did not translate, committed and reviewed in the diff |
+| `docs/gap-report.md` | the inventory of what did not extract, committed and reviewed in the diff |
 | `extractions/` | the record of the last run: `run.json`, each tool's log, the intermediate files |
 | `tests/difftest/` | differential tests: Lean and Rust on the same inputs, outputs compared |
 | `.github/workflows/keal.yml` | CI: extraction, the checks and `lake build` on every pull request and push to `main` |
@@ -135,7 +165,7 @@ installed `keal` serves every project.
 | --- | --- |
 | `keal bootstrap URL` | Once, in an empty directory outside any repo: start and commit a project for a Rust repo. |
 | `keal setup [toolchain\|lean]` | Once, on a clone of a project: build Charon + Aeneas, then the Lean side. |
-| `keal extract` | After changing `targets.toml`, a patch or a pin: translate, sync `libs/`, write the gap report. |
+| `keal extract` | After changing `targets.toml`, a patch or a pin: extract, sync `libs/`, write the gap report. |
 | `keal check [check ...]` | Before each push: the checks CI runs. |
 | `keal gap-report OUT_DIR` | Re-render the gap report of a finished run. |
 | `keal fetch repos\|mathlib` | The pinned sources, or the Mathlib cache; the commands above run it. |
